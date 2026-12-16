@@ -29,7 +29,22 @@ juce_add_plugin(LowVolumeAmpSim
 target_sources(LowVolumeAmpSim
     PRIVATE
         Source/PluginProcessor.cpp
-        Source/PluginEditor.cpp)
+        Source/PluginEditor.cpp
+        Source/AmpLook.cpp
+        Source/EqView.cpp
+        Source/SpectrumAnalyser.cpp
+        Source/VoiceCurve.cpp
+        Source/CutFilter.cpp
+        Source/ToneStack.cpp
+        Source/Artifacts.cpp
+        Source/AmpModel.cpp
+        Source/BuiltInAmps.cpp
+        Source/AmpEngine.cpp)
+
+# Amp data (voice curves etc.) is compiled into the plugin. Any JSON file added
+# to Amps/ is picked up the next time CMake configures.
+file(GLOB AMP_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Amps/*.json")
+juce_add_binary_data(LowVolumeAmpData SOURCES ${AMP_FILES})
 
 target_compile_definitions(LowVolumeAmpSim
     PUBLIC
@@ -39,9 +54,22 @@ target_compile_definitions(LowVolumeAmpSim
 
 target_link_libraries(LowVolumeAmpSim
     PRIVATE
+        LowVolumeAmpData
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)
+
+# ---- AmpTool: offline response tests and helpers (see Tests/AmpTool.cpp) ----
+juce_add_console_app(AmpTool PRODUCT_NAME "AmpTool")
+target_sources(AmpTool PRIVATE Tests/AmpTool.cpp Source/VoiceCurve.cpp Source/CutFilter.cpp Source/ToneStack.cpp Source/Artifacts.cpp Source/AmpModel.cpp Source/AmpEngine.cpp)
+target_compile_definitions(AmpTool PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(AmpTool
+    PRIVATE
+        juce::juce_audio_formats
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)

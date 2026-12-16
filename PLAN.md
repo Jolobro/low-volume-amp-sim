@@ -22,7 +22,7 @@ Audio passes through six stages in the same order as a real amp, speaker and mic
 2. **Tone-control delta.** The modeled tone stack's response at the current knob settings, divided by its response at the reference setting. Neutral (flat) when the knobs are at the reference.
 3. **Artifacts.** Sag, bloom, low-end give and transient softening. It sits after the tone stack, where the real power section sits.
 4. **Voice curve.** The amp's speaker + mic + room voice from the Pro-Q curve, in Real or Refined form.
-5. **Low Cut and High Cut.** User filters with variable slope.
+5. **Low Cut and High Cut.** User filters with variable slope (Off, 6–48 dB/oct). They replace the voice curve's own cuts rather than stacking on them, and default to the Refined voice's cut settings, so the default sound is still exactly the curve. (Added early, during Phase 2.)
 6. **Master Volume.** Output level only.
 
 Mono in, mono out for the tube amps. The JC-40 can run in stereo later if its chorus is added.
@@ -47,6 +47,7 @@ Each amp's voice is rebuilt as a cascade of minimum-phase filters from its exact
 - **Source data:** for every Pro-Q band, the type, frequency, gain, Q and slope, plus the output gain. Take them from the Pro-Q preset files or by reading each band off the plugin. Screenshots aren't precise enough.
 - **Filter design:** Pro-Q's filters don't "cramp" near the top of the audio range the way textbook biquads do. Use a matched design (for example, Vicanek-style matched biquads) or oversample, so the response holds up above 10 kHz at 44.1 and 48 kHz.
 - **Reference render:** bounce a single-sample impulse through each Pro-Q preset in Logic at 48 kHz. That gives the exact target response, without needing any guitar recordings. Phase 1 compares the plugin against it.
+- **Pro-Q 4 bell shapes (worked out with the Deluxe 85):** bells store a Slope that makes them flat-topped. The formula is now known and built in (`proQBell` in `Source/VoiceCurve.cpp`): it predicts the AC30 bounces to within 0.1 dB rms (40 Hz-10 kHz) with nothing fitted. So voices are built straight from the preset and a bounce is only a cross-check. The AC30 Refined voice still uses its earlier fit to the bounce (`AmpTool fitbounce`). The preset's Output Level is part of the voice.
 - **Two voices per amp:** Real (the spiky measured curve) and Refined (your smoothed curve). A switch picks between them.
 - **Stored as data:** curves live in a JSON file per amp. New amps or revised curves need no code changes.
 
@@ -67,6 +68,9 @@ The knob settings used for the AC30 curves are unknown, so each knob's reference
 
 - **Treble and Bass:** reference at noon. The default position reproduces the curve, and turning either way changes the tone as the real circuit would from noon.
 - **Cut:** reference near the low end (around 8–9 o'clock). The recorded curve keeps a strong presence lift out to about 7 kHz, which suggests Cut was low, so the knob mostly has room to darken.
+- **As built for the AC30 (Phase 3):** component values come from the 1961 JMI drawing OS/010 (50 pF, 100k, 2 x .022 uF, 10k, 1M log pots), and the model matches a published simulation of the same circuit. References are Treble 5, Bass 5, Cut 1.5 (0-10 scale), stored in `Amps/ac30.json`. The pot tapers (10% at half rotation) and the Cut wiring are assumptions. `AmpTool tone` runs the checks.
+- **Deluxe 85 (approximation):** its schematic couldn't be found, so Treble, Mid and Bass use the standard Fender passive network (250 pF, 100k, 0.1 uF, 0.047 uF, 250k/250k/10k) with all references at 5. Replace it if the schematic turns up.
+- **One set of knobs per amp:** every amp has its own tone and cut parameters, so switching amps keeps each amp's settings.
 - **Other amps:** use the real settings where they're known; otherwise apply the same rule (noon, or a position suggested by the curve).
 
 The cost of a nominal reference is only that a knob's range may be slightly off from the real amp's, for example a little more room to turn up than the real Treble has. The default sound is never affected. If more precision is wanted later, the reference can be estimated by fitting the modeled tone stack, plus published Greenback and mic responses, to the curve's broad shape. That's optional and not planned for version 1.
@@ -89,6 +93,7 @@ Rules:
 - Artifacts at 0 is fully transparent and bypasses the stage.
 - Per-amp voicing is stored with the voice curve: the AC30 gets the most sag and bloom, the Deluxe Reverb a medium amount, and the solid-state amps very little.
 - A later version can add an advanced panel exposing the four amounts separately.
+- **As built (Phase 4):** `Source/Artifacts.cpp`, with each amp's four amounts in its JSON file. The knob defaults to 0, where the audio is bit-for-bit untouched. Slight distortion is acceptable when the knob is up (decided 2026-12-15); as built, the loudest added harmonic of a steady note is below -130 dB. A shared Sensitivity knob shifts the level the stage reacts to without changing the audio, and takes the place of the input trim; the meter marks the -12 dBFS target. Voicing still needs tuning by ear on real DI tracks. `AmpTool artifacts` runs the checks.
 
 ## Tech stack and project setup
 
@@ -116,6 +121,7 @@ Seven phases, each ending with a check that must pass before the next one starts
 4. **Artifacts.** Sag, bloom, low-end give and transient softening, voiced for the AC30.
    - Check: at 0 the plugin nulls against phase 3; at maximum, a sine test shows no added harmonics above the noise floor; your ears approve on real DI tracks.
 5. **Shared controls and GUI.** Input trim and meter, Low Cut, High Cut, Master Volume, a simple panel per amp, and presets.
+   - GUI built (2026-12-16): each amp's control panel above a strip of its grille cloth, drawn in code (`Source/AmpLook.cpp`). An amp picks its style with `look` in its JSON file. Mockups are in `Design/gui-ideas/`. A button swaps the grille for the live EQ curve (`Source/EqView.cpp`), computed from the same filters as the audio, with the input's and output's live spectra behind it (from a copy, so no latency). Master volume is in (per amp, off to +12 dB, 0 dB at the middle). Still to do: presets.
    - Check: settings save and recall with the Logic project; automation works; CPU stays low with 10 instances.
 6. **Remaining owned amps.** Deluxe Reverb, Deluxe 85 and JC-40, using the AC30 as the template.
    - Check: the same checks as phases 2–4 for each amp.

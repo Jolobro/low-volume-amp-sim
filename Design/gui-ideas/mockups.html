@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#15161a}svg{display:block}</style><div id="o"></div><script>
+// Mockups only. ?c=1|2|3 picks the concept.
+const c=new URLSearchParams(location.search).get('c')||'1';
+const SANS="'Helvetica Neue',Arial,sans-serif", SERIF="Georgia,'Times New Roman',serif";
+const T=(x,y,s,sz,f,o={})=>`<text x="${x}" y="${y}" font-size="${sz}" fill="${f}" text-anchor="${o.a||'middle'}" font-family="${o.f||SANS}" font-weight="${o.w||500}" letter-spacing="${o.ls||0}" ${o.i?'font-style="italic"':''}>${s}</text>`;
+const R=(x,y,w,h,r,f,e='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${e}/>`;
+const ang=v=>-140+280*v, P=(x,y,r,a)=>[x+r*Math.sin(a*Math.PI/180),y-r*Math.cos(a*Math.PI/180)];
+const defs=`<defs>
+<filter id="tolex" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".32" numOctaves="3" seed="4"/><feDiffuseLighting surfaceScale="1.5" lighting-color="#34343a"><feDistantLight azimuth="225" elevation="50"/></feDiffuseLighting><feComposite in2="SourceGraphic" operator="in"/></filter>
+<filter id="brush" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".004 .7" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .35 0 0 0 -.08"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+<filter id="sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity=".6"/></filter>
+<filter id="glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="9"/></filter>
+<pattern id="vox" width="26" height="36" patternUnits="userSpaceOnUse"><rect width="26" height="36" fill="#3b2418"/><path d="M0 18L13 0L26 18L13 36Z" fill="#4d3020"/><path d="M0 18L13 0L26 18L13 36Z" fill="none" stroke="#b08a5a" stroke-width="1.6"/><path d="M13 11L18 18L13 25L8 18Z" fill="#2a1810" stroke="#8a6840" stroke-width=".8"/></pattern>
+<pattern id="fen" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#3a3d40"/><path d="M0 2h8M0 6h8" stroke="#8d9296" stroke-width="1.5"/><path d="M2 0v8M6 0v8" stroke="#17181a" stroke-width="1.7"/><path d="M0 2h2M4 6h2" stroke="#c9ced1" stroke-width="1.5"/></pattern>
+<linearGradient id="maroon" x2="0" y2="1"><stop stop-color="#7c2b22"/><stop offset=".5" stop-color="#6a2019"/><stop offset="1" stop-color="#4e1510"/></linearGradient>
+<linearGradient id="blk" x2="0" y2="1"><stop stop-color="#2b2c2f"/><stop offset="1" stop-color="#131315"/></linearGradient>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#f0d89a"/><stop offset=".5" stop-color="#b98f45"/><stop offset="1" stop-color="#7d5c25"/></linearGradient>
+<linearGradient id="chr" x2="0" y2="1"><stop stop-color="#f4f6f7"/><stop offset=".5" stop-color="#8f969b"/><stop offset="1" stop-color="#4c5155"/></linearGradient>
+<radialGradient id="kb" cx=".35" cy=".28"><stop stop-color="#55565a"/><stop offset=".6" stop-color="#1d1d1f"/><stop offset="1" stop-color="#08080a"/></radialGradient>
+<radialGradient id="kr" cx=".35" cy=".28"><stop stop-color="#ff6a55"/><stop offset=".55" stop-color="#cb2318"/><stop offset="1" stop-color="#78100a"/></radialGradient>
+<radialGradient id="jr" cx=".4" cy=".35"><stop stop-color="#ffd0b8"/><stop offset=".4" stop-color="#ff3b22"/><stop offset="1" stop-color="#7d0a03"/></radialGradient>
+<linearGradient id="vu" x2="0" y2="1"><stop stop-color="#fff2cf"/><stop offset="1" stop-color="#e2bf7a"/></linearGradient>
+<radialGradient id="spk"><stop offset=".55" stop-opacity=".38"/><stop offset="1" stop-opacity="0"/></radialGradient><radialGradient id="vig" cx=".5" cy=".5" r=".75"><stop offset=".5" stop-opacity="0"/><stop offset="1" stop-opacity=".6"/></radialGradient></defs>`;
+function ticks(x,y,r,col,num){let s='';for(let i=0;i<=10;i++){const a=ang(i/10),[x1,y1]=P(x,y,r+5,a),[x2,y2]=P(x,y,r+(num?9:11),a);s+=`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${col}" stroke-width="1.5"/>`;if(num){const[a1,b1]=P(x,y,r+18,a);s+=T(a1,b1+4,i,11,col,{w:600})}}return s}
+function chicken(x,y,r,v){return `<g filter="url(#sh)"><circle cx="${x}" cy="${y}" r="${r*.8}" fill="url(#kb)"/><g transform="translate(${x} ${y}) rotate(${ang(v)})"><path d="M0 ${-r*1.12} L${r*.3} ${-r*.35} Q${r*.46} 0 ${r*.38} ${r*.5} Q0 ${r*.98} ${-r*.38} ${r*.5} Q${-r*.46} 0 ${-r*.3} ${-r*.35}Z" fill="#202023" stroke="#54555a" stroke-width="1"/><path d="M0 ${-r*1.05}V${-r*.3}" stroke="#f4ead2" stroke-width="2.4"/></g></g>`}
+function red(x,y,r,v){let f='';for(let i=0;i<28;i++){const[a,b]=P(x,y,r,i*360/28),[p,q]=P(x,y,r*.84,i*360/28);f+=`<path d="M${a} ${b}L${p} ${q}" stroke="#6d0d08" stroke-width="1.6"/>`}const[a,b]=P(x,y,r*.96,ang(v)),[p,q]=P(x,y,r*.25,ang(v));return `<g filter="url(#sh)"><circle cx="${x}" cy="${y}" r="${r}" fill="url(#kr)"/>${f}<circle cx="${x}" cy="${y}" r="${r*.74}" fill="url(#kr)" stroke="#8d150d"/><path d="M${a} ${b}L${p} ${q}" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>`}
+function flat(x,y,r,v,A){const a0=ang(0),a1=ang(v),[sx,sy]=P(x,y,r+8,a0),[ex,ey]=P(x,y,r+8,a1),[tx,ty]=P(x,y,r+8,ang(1)),[p,q]=P(x,y,r*.82,a1),[m,n]=P(x,y,r*.35,a1);return `<path d="M${sx} ${sy}A${r+8} ${r+8} 0 1 1 ${tx} ${ty}" fill="none" stroke="${A.track}" stroke-width="5" stroke-linecap="round"/><path d="M${sx} ${sy}A${r+8} ${r+8} 0 ${280*v>180?1:0} 1 ${ex} ${ey}" fill="none" stroke="${A.acc}" stroke-width="5" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="${r}" fill="${A.knob}"/><path d="M${m} ${n}L${p} ${q}" stroke="${A.ptr}" stroke-width="4" stroke-linecap="round"/>`}
+const vox={id:'v',name:'Vox AC30TB',knob:chicken,panel:'url(#maroon)',ink:'#f2dfb4',grille:'url(#vox)',trim:'url(#gold)',tone:['Treble','Bass','Cut'],vals:[.5,.5,.15],lc:['127 Hz','24 dB/oct',.42],hc:['8.96 kHz','12 dB/oct',.66],lab:{f:SERIF,w:600}};
+const fen={id:'f',name:'Fender Deluxe 85',knob:red,panel:'url(#blk)',ink:'#eef0f1',grille:'url(#fen)',trim:'url(#chr)',tone:['Treble','Mid','Bass'],vals:[.5,.5,.5],lc:['56 Hz','18 dB/oct',.24],hc:['12.21 kHz','36 dB/oct',.8],lab:{f:SANS,w:600}};
+const L=(A,x,y,s,sz=15)=>T(x,y,A.id=='v'?s.toUpperCase():s,A.id=='v'?sz-2:sz,A.ink,{...A.lab,ls:A.id=='v'?1.4:.2});
+const pill=(x,y,w,s,ink,bg='rgba(0,0,0,.38)')=>R(x-w/2,y,w,24,5,bg,`stroke="${ink}" stroke-opacity=".35"`)+T(x-6,y+16.5,s,12.5,ink)+`<path d="M${x+w/2-17} ${y+10}l4 5l4-5" fill="none" stroke="${ink}" stroke-width="1.6"/>`;
+const toggle=(x,y,A)=>`<circle cx="${x}" cy="${y}" r="14" fill="url(#chr)" filter="url(#sh)"/><circle cx="${x}" cy="${y}" r="8" fill="#1a1a1a"/><path d="M${x} ${y}V${y-22}" stroke="url(#chr)" stroke-width="9" stroke-linecap="round"/><path d="M${x} ${y}L${x+.01} ${y-22}" stroke="#d8dde0" stroke-width="8" stroke-linecap="round"/>`+T(x,y-36,'Refined',12.5,A.ink,{w:700})+T(x,y+32,'Real',12.5,A.ink);
+const lamp=(x,y)=>`<circle cx="${x}" cy="${y}" r="17" fill="#ff3a1c" opacity=".75" filter="url(#glow)"/><circle cx="${x}" cy="${y}" r="15" fill="url(#chr)"/><circle cx="${x}" cy="${y}" r="10.5" fill="url(#jr)"/>`;
+const screw=(x,y)=>`<circle cx="${x}" cy="${y}" r="6" fill="url(#chr)"/><path d="M${x-4} ${y-2}L${x+4} ${y+2}" stroke="#333" stroke-width="1.6"/>`;
+function vu(x,y,w,h,title,v,marks,hot){let s=R(x-4,y-4,w+8,h+8,7,'#0c0c0d')+R(x,y,w,h,4,'url(#vu)');const cx=x+w/2,cy=y+h*1.2,r=h*.86;for(let i=0;i<=10;i++){const a=-46+92*i/10,[p,q]=P(cx,cy,r,a),[m,n]=P(cx,cy,r-(i%5?6:10),a);s+=`<path d="M${p} ${q}L${m} ${n}" stroke="${hot&&i>7?'#b3201a':'#2b2010'}" stroke-width="1.7"/>`}marks.forEach(([t,u])=>{const[p,q]=P(cx,cy,r-19,-46+92*u);s+=T(p,q+4,t,9.5,'#2b2010',{w:700})});const[p,q]=P(cx,cy,r+1,-46+92*v),[m,n]=P(cx,cy,h*.24,-46+92*v);return s+`<path d="M${m} ${n}L${p} ${q}" stroke="#111" stroke-width="2"/>`+T(x+9,y+16,title,10,'#2b2010',{w:700,a:'start'})+R(x,y,w,h*.45,4,'#fff','opacity=".13"')}
+function bars(x,y,w,ink,acc){return T(x,y,'Playing level',12.5,ink,{a:'start'})+R(x,y+8,w,9,3,'rgba(0,0,0,.45)')+R(x,y+8,w*.66,9,3,acc)+R(x+w*.75,y+4,2,17,0,ink)+T(x,y+44,'Artifacts gain −0.8 dB',12.5,ink,{a:'start'})+R(x,y+52,w,9,3,'rgba(0,0,0,.45)')+R(x+w*.46,y+52,w*.04,9,0,acc)+R(x+w*.5,y+48,1.5,17,0,ink)}
+// 1: the control panel up close
+function one(A,x,y){const W=1100,H=440,K=A.knob;let s=R(x,y,W,H,16,'#222','filter="url(#tolex)"')+R(x+22,y+22,W-44,H-44,6,A.trim)+R(x+27,y+27,W-54,H-54,4,A.panel)+R(x+27,y+27,W-54,H-54,4,'#fff',`filter="url(#brush)" opacity="${A.id=='v'?.10:.07}"`);
+[[44,44],[W-44,44],[44,H-44],[W-44,H-44]].forEach(p=>s+=screw(x+p[0],y+p[1]));
+s+=T(x+72,y+70,A.name,A.id=='v'?28:25,A.ink,{a:'start',f:A.id=='v'?SERIF:SANS,w:700,i:A.id!='v'})+`<path d="M${x+(A.id=='v'?272:300)} ${y+58}l6 7l6-7" fill="none" stroke="${A.ink}" stroke-width="2.4"/>`;
+s+=lamp(x+W-92,y+66);
+A.tone.forEach((t,i)=>{const X=x+130+i*150,Y=y+172;s+=ticks(X,Y,36,A.ink,1)+K(X,Y,36,A.vals[i])+L(A,X,y+256,t)});
+const ax=x+612,ay=y+172;s+=ticks(ax,ay,42,A.ink,1)+K(ax,ay,42,.6)+L(A,ax,y+262,'Artifacts',17);
+s+=vu(x+722,y+116,142,92,'LEVEL',.72,[['-40',.05],['-24',.4],['-12',.75],['0',1]],1)+vu(x+884,y+116,142,92,'ARTIFACTS dB',.46,[['-12',0],['0',.5],['+12',1]]);
+s+=`<path d="M${x+64} ${y+284}H${x+W-64}" stroke="${A.ink}" stroke-opacity=".3"/>`;
+const small=(X,v,t,val,sl)=>ticks(X,y+336,23,A.ink)+K(X,y+336,23,v)+L(A,X+48,y+319,t,14).replace('"middle"','"start"')+T(X+48,y+337,val,13,A.ink,{a:'start'})+(sl?pill(X+98,y+345,100,sl,A.ink):'');
+s+=small(x+118,A.lc[2],'Low Cut',A.lc[0],A.lc[1])+small(x+358,A.hc[2],'High Cut',A.hc[0],A.hc[1])+small(x+606,.5,'Sensitivity','0.0 dB')+toggle(x+858,y+338,A)+L(A,x+892,y+343,'Voice',14).replace('"middle"','"start"');return s}
+// 2: the whole amp
+function two(A,x,y){const W=760,H=720,K=A.knob;let s=R(x+60,y-16,W-120,30,14,'#1c1c1e','filter="url(#sh)"')+R(x+90,y-9,W-180,9,5,'#3b3b3f')+R(x,y,W,H,26,'#222','filter="url(#tolex)"')+R(x,y,W,H,26,'none','stroke="#000" stroke-width="3"');
+[[0,0,0],[W,0,90],[W,H,180],[0,H,270]].forEach(([a,b,r])=>s+=`<path transform="translate(${x+a} ${y+b}) rotate(${r})" d="M0 52V26Q0 0 26 0H52Q46 34 34 34Q34 46 0 52Z" fill="${A.id=='v'?'#1b1b1d':'url(#chr)'}" stroke="#000" stroke-opacity=".5"/>`);
+s+=R(x+34,y+42,W-68,172,5,A.trim)+R(x+38,y+46,W-76,164,3,A.panel);
+const xs=[92,196,300,426,548];[...A.tone,'Artifacts','Sensitivity'].forEach((t,i)=>{const X=x+xs[i],Y=y+122,r=i==3?33:28;s+=ticks(X,Y,r,A.ink)+K(X,Y,r,[...A.vals,.6,.5][i])+L(A,X,y+190,t,14)});
+s+=toggle(x+648,y+118,A)+L(A,x+648,y+190,'Voice',14);
+s+=R(x+34,y+232,W-68,454,5,A.trim)+R(x+40,y+238,W-80,442,3,A.grille)+`<circle cx="${x+W/2}" cy="${y+440}" r="205" fill="url(#spk)"/>`+R(x+40,y+238,W-80,442,3,'url(#vig)');
+const nw=A.id=='v'?236:300;s+=`<g filter="url(#sh)">${R(x+62,y+262,nw,50,5,A.trim)}${R(x+65,y+265,nw-6,44,4,'#17120f')}</g>`+T(x+62+nw/2-10,y+295,A.name,A.id=='v'?25:24,A.id=='v'?'#f0d89a':'#eef0f1',{f:A.id=='v'?SERIF:SANS,w:700,i:A.id!='v'})+`<path d="M${x+62+nw-30} ${y+284}l5 6l5-6" fill="none" stroke="#ddd" stroke-width="2"/>`;
+s+=lamp(x+W-88,y+287);
+const py=y+536;s+=`<g filter="url(#sh)">${R(x+62,py,W-124,122,6,A.trim)}${R(x+65,py+3,W-130,116,4,A.panel)}</g>`;
+[[116,A.lc,'Low Cut'],[330,A.hc,'High Cut']].forEach(([o,d,t])=>{s+=ticks(x+o,py+60,23,A.ink)+K(x+o,py+60,23,d[2])+L(A,x+o+44,py+40,t,14).replace('"middle"','"start"')+T(x+o+44,py+59,d[0],13,A.ink,{a:'start'})+pill(x+o+94,py+70,100,d[1],A.ink)});
+return s+bars(x+538,py+38,136,A.ink,A.id=='v'?'#e6b24c':'#e8402f')}
+// 3: flat and modern, in the amp's colours
+function three(A0,x,y){const A=A0.id=='v'?{...A0,bg:'#2b1a14',top:'#6a2019',acc:'#e3b45a',track:'#4a3027',knob:'#140d0a',ptr:'#f4e4bd',ink:'#f4e4bd'}:{...A0,bg:'#1b1d20',top:'#26292d',acc:'#e5392b',track:'#3a3e43',knob:'#c9291d',ptr:'#fff',ink:'#eef0f1'};const W=560,H=720;
+let s=`<clipPath id="k${A.id}">${R(x,y,W,H,18,'#000')}</clipPath><g clip-path="url(#k${A.id})">`+R(x,y,W,H,0,A.bg)+R(x,y,W,126,0,A.grille,'opacity=".85"')+R(x,y,W,126,0,A.top,'opacity=".62"')+R(x,y+122,W,4,0,A.acc);
+s+=T(x+32,y+74,A.name,30,A.ink,{a:'start',f:A.id=='v'?SERIF:SANS,w:700})+`<path d="M${x+(A.id=='v'?246:296)} ${y+62}l6 7l6-7" fill="none" stroke="${A.ink}" stroke-width="2.4"/>`;
+s+=R(x+W-182,y+46,150,36,18,'rgba(0,0,0,.4)')+R(x+W-113,y+49,78,30,15,A.acc)+T(x+W-148,y+69,'Real',14,A.ink)+T(x+W-74,y+69,'Refined',14,A.id=='v'?'#2b1a14':'#fff',{w:700});
+const k=(X,Y,r,v,t,val)=>flat(X,Y,r,v,A)+T(X,Y+r+34,t,15,A.ink,{w:600})+T(X,Y+r+53,val,13,A.ink);
+A.tone.forEach((t,i)=>s+=k(x+110+i*170,y+200,36,A.vals[i],t,(A.vals[i]*10).toFixed(1)));
+s+=R(x+24,y+312,W-48,172,14,'rgba(0,0,0,.24)')+k(x+110,y+376,42,.6,'Artifacts','6.0')+k(x+262,y+382,28,.5,'Sensitivity','0.0 dB')+bars(x+356,y+368,152,A.ink,A.acc);
+[[150,A.lc,'Low Cut'],[410,A.hc,'High Cut']].forEach(([o,d,t])=>s+=k(x+o,y+548,34,d[2],t,d[0])+pill(x+o,y+648,118,d[1],A.ink));
+return s+'</g>'}
+const S={1:[1180,1010,one,[40,60],[40,540]],2:[1640,830,two,[40,60],[840,60]],3:[1240,800,three,[40,40],[640,40]]}[c];
+o.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" width="${S[0]}" height="${S[1]}">${defs}${R(0,0,S[0],S[1],0,'#15161a')}${S[2](vox,...S[3])}${S[2](fen,...S[4])}</svg>`;
+</script>

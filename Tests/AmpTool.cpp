@@ -1,0 +1,1236 @@
+// AmpTool: offline checks and helpers for the amp voice curves.
+//
+//   AmpTool test AMP.json
+//       Runs every voice's real DSP (the Cascade class) on an impulse at
+//       44.1, 48, 88.2 and 96 kHz and compares the measured response with the
+//       analog Pro-Q target from 40 Hz to 16 kHz. Fails above 0.5 dB.
+//
+//   AmpTool reduce AMP.json VOICE MAX_BANDS
+//       Fits a voice with too many bands down to MAX_BANDS (cuts kept, bells
+//       removed one at a time with a least-squares refit after each removal).
+//       The original bands are kept in the voice as "sourceBands".
+//
+//   AmpTool impulse OUT.wav SAMPLE_RATE
+//       Writes a 2 s mono 32-bit float WAV with a single full-scale sample,
+//       for bouncing through a Pro-Q preset in Logic.
+//
+//   AmpTool compare BOUNCE.wav AMP.json VOICE
+//       Compares a bounced impulse with the plugin's response for VOICE (and
+//       with the original bands, if the voice was reduced). Set the
+//       environment variable AMPTOOL_TABLE=1 to also print both responses at
+//       third-octave points.
+//
+//   AmpTool cuts AMP.json
+//       Checks the adjustable Low Cut / High Cut: at their default settings
+//       the plugin's chain (voice without cuts, then the cut filters) must
+//       equal the full voice, and fast knob sweeps and slope changes must not
+//       click.
+//
+//   AmpTool tone AMP.json
+//       Checks the amp's tone controls: the circuit model against a published
+//       simulation (Vox only), an exactly flat response at the reference knobs,
+//       the digital filters against the circuit across the knobs' range, no
+//       clicks while knobs move, and the cost of moving them. Also prints what
+//       each knob does.
+//
+//   AmpTool artifacts AMP.json
+//       Checks the Artifacts knob: untouched audio at 0, no added harmonics at 10,
+//       no clicks when the knob moves, the same behaviour at every sample rate.
+//       Prints how the gain moves through a hard and a soft note.
+//
+//   AmpTool engine AMP.json [AMP.json ...]
+//       Runs the plugin's whole signal path: every amp at its default settings
+//       must reproduce its Refined voice, switching amps must not click, and
+//       Master must only change the level. Also
+//       checks that the EQ curve shown in the window is what the audio measures.
+//
+//   AmpTool diff REFERENCE.wav TEST.wav
+//       For two recordings of the same source (e.g. pink noise through Pro-Q
+//       and through the plugin): prints how much louder or quieter TEST is than
+//       REFERENCE in third-octave bands (Welch-averaged power spectra).
+//
+//   AmpTool fitbounce BOUNCE.wav AMP.json VOICE MAX_BANDS
+//       Fits VOICE to an impulse bounced through its Pro-Q preset (exact match
+//       regardless of how Pro-Q shapes its bells). Keeps the preset's cuts,
+//       refits its bells and adds bells up to MAX_BANDS bands in total.
+//
+//   AmpTool sections AMP.json VOICE SAMPLE_RATE
+//       Debug: prints each filter section's coefficients and its worst error
+//       against the analog prototype.
+
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_dsp/juce_dsp.h>
+#include "../Source/VoiceCurve.h"
+#include "../Source/CutFilter.h"
+#include "../Source/AmpEngine.h"
+
+using namespace lvas;
+
+namespace
+{
+constexpr double testLowHz = 40.0, testHighHz = 16000.0, toleranceDb = 0.5;
+
+juce::var loadJson (const juce::File& f)
+{
+    auto v = juce::JSON::parse (f);
+    if (! v.isObject())
+        throw std::runtime_error (("could not read JSON: " + f.getFullPathName()).toStdString());
+    return v;
+}
+
+Voice getVoice (const juce::var& amp, const juce::String& key, const char* bandsProperty = "bands")
+{
+    auto v = amp["voices"][juce::Identifier (key)];
+    if (! v.isObject())
+        throw std::runtime_error (("no voice named " + key).toStdString());
+    juce::DynamicObject::Ptr copy (v.getDynamicObject()->clone().release());
+    copy->setProperty ("bands", v[bandsProperty]);
+    Voice voice;
+    auto r = parseVoice (juce::var (copy.get()), voice);
+    if (r.failed())
+        throw std::runtime_error ((key + ": " + r.getErrorMessage()).toStdString());
+    return voice;
+}
+
+AmpModel getAmp (const juce::File& f)
+{
+    AmpModel amp;
+    const auto r = parseAmpModel (loadJson (f), amp);
+    if (r.failed())
+        throw std::runtime_error (r.getErrorMessage().toStdString());
+    return amp;
+}
+
+std::vector<double> logFrequencies (int n)
+{
+    std::vector<double> f;
+    for (int i = 0; i < n; ++i)
+        f.push_back (testLowHz * std::pow (testHighHz / testLowHz, i / double (n - 1)));
+    return f;
+}
+
+// Magnitude spectrum (dB) of a signal, zero-padded to 2^order.
+std::vector<double> spectrumDb (const std::vector<float>& signal, int order)
+{
+    juce::dsp::FFT fft (order);
+    std::vector<float> buf (size_t (2 << order), 0.0f);
+    std::copy_n (signal.begin(), std::min (signal.size(), size_t (1 << order)), buf.begin());
+    fft.performFrequencyOnlyForwardTransform (buf.data(), true);
+    std::vector<double> db (size_t ((1 << order) / 2 + 1));
+    for (size_t i = 0; i < db.size(); ++i)
+        db[i] = 20.0 * std::log10 (std::max (double (buf[i]), 1.0e-15));
+    return db;
+}
+
+std::vector<float> impulseThrough (const Voice& v, double fs, int length)
+{
+    Cascade c;
+    c.setSections (designVoice (v, fs), juce::Decibels::decibelsToGain (v.outputGainDb));
+    std::vector<float> out (static_cast<size_t> (length));
+    for (int i = 0; i < length; ++i)
+        out[size_t (i)] = float (c.processSample (i == 0 ? 1.0 : 0.0));
+    return out;
+}
+
+struct ErrorStats { double maxDb = 0, atHz = 0, rmsDb = 0; };
+
+// Compare a measured spectrum (FFT bins) with a reference function of Hz.
+template <typename Ref>
+ErrorStats compareSpectrum (const std::vector<double>& specDb, double fs, int order, Ref&& refDb)
+{
+    ErrorStats e;
+    double sum = 0;
+    int n = 0;
+    const double binHz = fs / double (1 << order);
+    for (size_t i = 1; i < specDb.size(); ++i)
+    {
+        const double hz = double (i) * binHz;
+        if (hz < testLowHz || hz > testHighHz)
+            continue;
+        const double err = specDb[i] - refDb (hz);
+        sum += err * err;
+        ++n;
+        if (std::abs (err) > std::abs (e.maxDb)) { e.maxDb = err; e.atHz = hz; }
+    }
+    e.rmsDb = std::sqrt (sum / std::max (n, 1));
+    return e;
+}
+
+int runTest (const juce::File& ampFile)
+{
+    const auto amp = loadJson (ampFile);
+    bool ok = true;
+    std::printf ("%s: response test, %g Hz to %g kHz, tolerance %.1f dB\n",
+                 amp["name"].toString().toRawUTF8(), testLowHz, testHighHz / 1000.0, toleranceDb);
+
+    for (const auto& prop : amp["voices"].getDynamicObject()->getProperties())
+    {
+        const auto voice = getVoice (amp, prop.name.toString());
+        for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0 })
+        {
+            constexpr int order = 17;
+            const auto spec = spectrumDb (impulseThrough (voice, fs, 1 << order), order);
+            const auto sections = analogSections (voice);
+            const auto e = compareSpectrum (spec, fs, order, [&] (double hz)
+                                            { return analogMagnitudeDb (sections, voice.outputGainDb, hz); });
+            const bool pass = std::abs (e.maxDb) <= toleranceDb;
+            ok &= pass;
+            std::printf ("  %-8s %6.1f kHz  max %+6.3f dB at %7.0f Hz  rms %.3f dB  %s\n",
+                         prop.name.toString().toRawUTF8(), fs / 1000.0, e.maxDb, e.atHz, e.rmsDb,
+                         pass ? "PASS" : "FAIL");
+        }
+    }
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
+// ---- Band reduction (Levenberg-Marquardt) ---------------------------------------
+
+struct Fitter
+{
+    std::vector<Band> fixed;       // cuts, never changed
+    std::vector<double> freqs, target;
+    double outputGainDb = 0;
+    std::vector<int> slopes;       // each bell's slope, never changed (empty: all 12 dB/oct)
+    double gainPenalty = 0;        // > 0 discourages large bell gains (keeps fits well-conditioned)
+
+    static std::vector<Band> unpack (const std::vector<double>& p)
+    {
+        std::vector<Band> bells;
+        for (size_t i = 0; i < p.size(); i += 3)
+        {
+            Band b;
+            b.freqHz = std::exp (juce::jlimit (std::log (20.0), std::log (20000.0), p[i]));
+            b.gainDb = juce::jlimit (-30.0, 30.0, p[i + 1]);
+            b.q = std::exp (juce::jlimit (std::log (0.1), std::log (40.0), p[i + 2]));
+            bells.push_back (b);
+        }
+        return bells;
+    }
+
+    static std::vector<double> pack (const std::vector<Band>& bells)
+    {
+        std::vector<double> p;
+        for (const auto& b : bells)
+            p.insert (p.end(), { std::log (b.freqHz), b.gainDb, std::log (b.q) });
+        return p;
+    }
+
+    std::vector<Band> withSlopes (std::vector<Band> bells) const
+    {
+        for (size_t i = 0; i < std::min (bells.size(), slopes.size()); ++i)
+            bells[i].slopeDbPerOct = slopes[i];
+        return bells;
+    }
+
+    std::vector<double> residuals (const std::vector<double>& p) const
+    {
+        Voice v;
+        v.outputGainDb = outputGainDb;
+        v.bands = fixed;
+        for (const auto& b : withSlopes (unpack (p)))
+            v.bands.push_back (b);
+        const auto sections = analogSections (v);
+        std::vector<double> r (freqs.size());
+        for (size_t i = 0; i < freqs.size(); ++i)
+            r[i] = analogMagnitudeDb (sections, v.outputGainDb, freqs[i]) - target[i];
+        if (gainPenalty > 0)
+            for (size_t i = 1; i < p.size(); i += 3)
+                r.push_back (gainPenalty * p[i]);
+        return r;
+    }
+
+    static double sumSq (const std::vector<double>& r)
+    {
+        double s = 0;
+        for (auto x : r) s += x * x;
+        return s;
+    }
+
+    // Returns the final sum of squares; p is updated in place.
+    double fit (std::vector<double>& p, int iterations) const
+    {
+        const size_t n = p.size(), m = freqs.size();
+        auto r = residuals (p);
+        double cost = sumSq (r), lambda = 1.0e-3;
+
+        for (int it = 0; it < iterations && n > 0; ++it)
+        {
+            std::vector<std::vector<double>> J (m, std::vector<double> (n));
+            for (size_t j = 0; j < n; ++j)
+            {
+                auto q = p;
+                const double h = 1.0e-5 * std::max (1.0, std::abs (p[j]));
+                q[j] += h;
+                const auto rj = residuals (q);
+                for (size_t i = 0; i < m; ++i)
+                    J[i][j] = (rj[i] - r[i]) / h;
+            }
+
+            std::vector<std::vector<double>> JtJ (n, std::vector<double> (n, 0.0));
+            std::vector<double> Jtr (n, 0.0);
+            for (size_t i = 0; i < m; ++i)
+                for (size_t a = 0; a < n; ++a)
+                {
+                    Jtr[a] += J[i][a] * r[i];
+                    for (size_t b = a; b < n; ++b)
+                        JtJ[a][b] += J[i][a] * J[i][b];
+                }
+            for (size_t a = 0; a < n; ++a)
+                for (size_t b = 0; b < a; ++b)
+                    JtJ[a][b] = JtJ[b][a];
+
+            bool improved = false;
+            for (int tries = 0; tries < 10 && ! improved; ++tries)
+            {
+                auto M = JtJ;
+                auto rhs = Jtr;
+                for (size_t a = 0; a < n; ++a)
+                    M[a][a] += lambda * std::max (M[a][a], 1.0e-9);
+
+                // Gaussian elimination with partial pivoting.
+                std::vector<double> delta (n);
+                for (size_t c = 0; c < n; ++c)
+                {
+                    size_t piv = c;
+                    for (size_t rr = c + 1; rr < n; ++rr)
+                        if (std::abs (M[rr][c]) > std::abs (M[piv][c])) piv = rr;
+                    std::swap (M[c], M[piv]);
+                    std::swap (rhs[c], rhs[piv]);
+                    for (size_t rr = c + 1; rr < n; ++rr)
+                    {
+                        const double f = M[rr][c] / M[c][c];
+                        for (size_t k = c; k < n; ++k) M[rr][k] -= f * M[c][k];
+                        rhs[rr] -= f * rhs[c];
+                    }
+                }
+                for (size_t c = n; c-- > 0;)
+                {
+                    double s = rhs[c];
+                    for (size_t k = c + 1; k < n; ++k) s -= M[c][k] * delta[k];
+                    delta[c] = s / M[c][c];
+                }
+
+                auto trial = p;
+                for (size_t a = 0; a < n; ++a) trial[a] -= delta[a];
+                const auto rt = residuals (trial);
+                const double ct = sumSq (rt);
+                if (std::isfinite (ct) && ct < cost)
+                {
+                    p = trial; r = rt; cost = ct;
+                    lambda = std::max (lambda * 0.3, 1.0e-9);
+                    improved = true;
+                }
+                else
+                    lambda *= 10.0;
+            }
+            if (! improved)
+                break;
+        }
+        return cost;
+    }
+};
+
+int runReduce (const juce::File& ampFile, const juce::String& key, int maxBands)
+{
+    auto amp = loadJson (ampFile);
+    auto voiceVar = amp["voices"][juce::Identifier (key)];
+    const bool alreadyReduced = voiceVar.hasProperty ("sourceBands");
+    const auto original = getVoice (amp, key, alreadyReduced ? "sourceBands" : "bands");
+
+    if ((int) original.bands.size() <= maxBands)
+    {
+        std::printf ("%s already has %d bands; nothing to do\n", key.toRawUTF8(), (int) original.bands.size());
+        return 0;
+    }
+
+    Fitter fitter;
+    fitter.outputGainDb = original.outputGainDb;
+    fitter.freqs = logFrequencies (300);
+    for (auto hz : fitter.freqs)
+        fitter.target.push_back (analogMagnitudeDb (original, hz));
+
+    std::vector<Band> bells;
+    for (const auto& b : original.bands)
+        (b.type == BandType::bell ? bells : fitter.fixed).push_back (b);
+
+    const auto maxBells = maxBands - (int) fitter.fixed.size();
+    auto rms = [&] (double cost) { return std::sqrt (cost / double (fitter.freqs.size())); };
+
+    while ((int) bells.size() > maxBells)
+    {
+        double bestCost = std::numeric_limits<double>::max();
+        std::vector<double> bestParams;
+        std::vector<int> bestSlopes;
+        size_t bestDrop = 0;
+        for (size_t drop = 0; drop < bells.size(); ++drop)
+        {
+            auto trial = bells;
+            trial.erase (trial.begin() + long (drop));
+            auto p = Fitter::pack (trial);
+            fitter.slopes.clear();
+            for (const auto& b : trial)
+                fitter.slopes.push_back (b.slopeDbPerOct);
+            const double cost = fitter.fit (p, 25);
+            if (cost < bestCost) { bestCost = cost; bestParams = p; bestSlopes = fitter.slopes; bestDrop = drop; }
+        }
+        std::printf ("  removed bell at %7.1f Hz (%+.2f dB, Q %.2f): rms error %.3f dB\n",
+                     bells[bestDrop].freqHz, bells[bestDrop].gainDb, bells[bestDrop].q, rms (bestCost));
+        fitter.slopes = bestSlopes;
+        bells = fitter.withSlopes (Fitter::unpack (bestParams));
+    }
+
+    auto p = Fitter::pack (bells);
+    const double cost = fitter.fit (p, 200);
+    bells = fitter.withSlopes (Fitter::unpack (p));
+    std::sort (bells.begin(), bells.end(), [] (const Band& a, const Band& b) { return a.freqHz < b.freqHz; });
+    fitter.slopes.clear();
+    for (const auto& b : bells)
+        fitter.slopes.push_back (b.slopeDbPerOct);
+
+    std::vector<Band> result = fitter.fixed;
+    result.insert (result.end(), bells.begin(), bells.end());
+
+    // Report fit quality.
+    double maxErr = 0, maxAt = 0;
+    const auto r = fitter.residuals (Fitter::pack (bells));
+    for (size_t i = 0; i < r.size(); ++i)
+        if (std::abs (r[i]) > std::abs (maxErr)) { maxErr = r[i]; maxAt = fitter.freqs[i]; }
+    std::printf ("%s: %d -> %d bands, rms error %.3f dB, max %+.3f dB at %.0f Hz (40 Hz-16 kHz)\n",
+                 key.toRawUTF8(), (int) original.bands.size(), (int) result.size(), rms (cost), maxErr, maxAt);
+
+    auto* obj = voiceVar.getDynamicObject();
+    if (! alreadyReduced)
+        obj->setProperty ("sourceBands", obj->getProperty ("bands"));
+    obj->setProperty ("bands", bandsToVar (result));
+    obj->setProperty ("note", "bands fitted from sourceBands (" + juce::String ((int) original.bands.size())
+                                  + ") down to " + juce::String ((int) result.size()) + " by AmpTool reduce");
+
+    ampFile.replaceWithText (juce::JSON::toString (amp) + "\n");
+    return 0;
+}
+
+// ---- Impulse and bounce comparison -----------------------------------------------
+
+int runImpulse (const juce::File& out, double fs)
+{
+    juce::AudioBuffer<float> buf (1, int (2.0 * fs));
+    buf.clear();
+    buf.setSample (0, 0, 1.0f);
+
+    out.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> stream (out.createOutputStream().release());
+    auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}
+                                                   .withSampleRate (fs)
+                                                   .withNumChannels (1)
+                                                   .withBitsPerSample (32)
+                                                   .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+    if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples()))
+        throw std::runtime_error ("could not write WAV");
+    std::printf ("wrote %s (%g Hz, 2 s, 32-bit float, impulse at sample 0)\n",
+                 out.getFullPathName().toRawUTF8(), fs);
+    return 0;
+}
+
+int runCompare (const juce::File& bounce, const juce::File& ampFile, const juce::String& key)
+{
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (bounce));
+    if (reader == nullptr)
+        throw std::runtime_error ("could not read " + bounce.getFullPathName().toStdString());
+
+    const double fs = reader->sampleRate;
+    constexpr int order = 17;
+    juce::AudioBuffer<float> buf (int (reader->numChannels), int (std::min<juce::int64> (reader->lengthInSamples, 1 << order)));
+    reader->read (&buf, 0, buf.getNumSamples(), 0, true, true);
+    std::vector<float> sig (buf.getReadPointer (0), buf.getReadPointer (0) + buf.getNumSamples());
+
+    // Start the analysis a little before the peak so any bounce offset doesn't matter.
+    const auto peak = std::max_element (sig.begin(), sig.end(), [] (float a, float b) { return std::abs (a) < std::abs (b); });
+    sig.erase (sig.begin(), sig.begin() + std::max<long> (0, long (peak - sig.begin()) - 64));
+    const auto spec = spectrumDb (sig, order);
+
+    const auto amp = loadJson (ampFile);
+    const auto voice = getVoice (amp, key);
+    const auto design = designVoice (voice, fs);
+
+    auto report = [&] (const char* label, const ErrorStats& e)
+    {
+        std::printf ("  %-34s max %+6.3f dB at %7.0f Hz  rms %.3f dB  %s\n", label, e.maxDb, e.atHz, e.rmsDb,
+                     std::abs (e.maxDb) <= toleranceDb ? "PASS" : "FAIL");
+    };
+
+    std::printf ("%s vs %s/%s at %g Hz (40 Hz-16 kHz):\n", bounce.getFileName().toRawUTF8(),
+                 amp["name"].toString().toRawUTF8(), key.toRawUTF8(), fs);
+    report ("plugin voice", compareSpectrum (spec, fs, order, [&] (double hz)
+            { return digitalMagnitudeDb (design, hz, fs) + voice.outputGainDb; }));
+
+    if (juce::SystemStats::getEnvironmentVariable ("AMPTOOL_TABLE", {}).isNotEmpty())
+    {
+        const double binHz = fs / double (1 << order);
+        std::printf ("       Hz   bounce dB   plugin dB\n");
+        for (double hz = 31.25; hz < 0.5 * fs; hz *= std::pow (2.0, 1.0 / 3.0))
+        {
+            const auto bin = (size_t) std::lround (hz / binHz);
+            std::printf ("  %7.0f  %+9.2f  %+9.2f\n", hz, spec[bin], digitalMagnitudeDb (design, double (bin) * binHz, fs) + voice.outputGainDb);
+        }
+    }
+
+    if (amp["voices"][juce::Identifier (key)].hasProperty ("sourceBands"))
+    {
+        const auto source = getVoice (amp, key, "sourceBands");
+        const auto sourceDesign = designVoice (source, fs);
+        report ("original bands (Pro-Q model check)", compareSpectrum (spec, fs, order, [&] (double hz)
+                { return digitalMagnitudeDb (sourceDesign, hz, fs) + source.outputGainDb; }));
+    }
+    return 0;
+}
+
+// ---- Adjustable cut checks ---------------------------------------------------------
+
+int runCuts (const juce::File& ampFile)
+{
+    const auto amp = loadJson (ampFile);
+    bool ok = true;
+    constexpr int order = 17, length = 1 << order;
+
+    // 1. Default settings reproduce each full voice.
+    for (const auto& prop : amp["voices"].getDynamicObject()->getProperties())
+    {
+        const auto voice = getVoice (amp, prop.name.toString());
+        for (double fs : { 44100.0, 48000.0, 96000.0 })
+        {
+            const auto* lc = findCut (voice, BandType::lowCut);
+            const auto* hc = findCut (voice, BandType::highCut);
+            CutFilter low (BandType::lowCut), high (BandType::highCut);
+            low.prepare (fs, 1, lc ? lc->freqHz : 20.0, lc ? lc->slopeDbPerOct : 0, lc ? lc->q : 1.0);
+            high.prepare (fs, 1, hc ? hc->freqHz : 20000.0, hc ? hc->slopeDbPerOct : 0, hc ? hc->q : 1.0);
+
+            auto chain = impulseThrough (withoutCuts (voice), fs, length);
+            float* chans[] = { chain.data() };
+            low.process (chans, 1, length);
+            high.process (chans, 1, length);
+            const auto full = impulseThrough (voice, fs, length);
+
+            const auto a = spectrumDb (chain, order), b = spectrumDb (full, order);
+            const auto e = compareSpectrum (a, fs, order, [&] (double hz)
+                                            { return b[(size_t) std::lround (hz * double (length) / fs)]; });
+            const bool pass = std::abs (e.maxDb) < 0.01;
+            ok &= pass;
+            std::printf ("  defaults %-8s %5.1f kHz: chain vs full voice max %+.4f dB  %s\n",
+                         prop.name.toString().toRawUTF8(), fs / 1000.0, e.maxDb, pass ? "PASS" : "FAIL");
+        }
+    }
+
+    // 2. Click test: a sine through each cut while the frequency sweeps fast and
+    //    the slope steps through every setting. A click shows up as a jump in the
+    //    sample-to-sample second difference far above the sine's own.
+    const double fs = 48000.0;
+    for (auto type : { BandType::lowCut, BandType::highCut })
+    {
+        const bool isLow = type == BandType::lowCut;
+        const double toneHz = isLow ? 1000.0 : 300.0, amplitude = 0.25;
+        const double sweepFrom = isLow ? 20.0 : 20000.0, sweepTo = isLow ? 600.0 : 1000.0;
+        CutFilter cut (type);
+        cut.prepare (fs, 1, sweepFrom, 24);
+
+        const int block = 256, seconds = 4, total = int (fs) * seconds;
+        std::vector<float> out ((size_t) total);
+        const std::array<int, 8> slopes { 24, 0, 6, 12, 18, 30, 36, 48 };
+        for (int start = 0; start < total; start += block)
+        {
+            const double t = start / fs;
+            // Sweep there and back every 0.5 s (much faster than a hand on a knob).
+            const double phase = std::fmod (t, 0.5) / 0.5;
+            const double pos = phase < 0.5 ? phase * 2.0 : 2.0 - phase * 2.0;
+            const double hz = sweepFrom * std::pow (sweepTo / sweepFrom, pos);
+            cut.setTarget (hz, slopes[(size_t) (int (t / 0.5) % 8)]);
+
+            for (int i = 0; i < block; ++i)
+                out[(size_t) (start + i)] = float (amplitude * std::sin (2.0 * juce::MathConstants<double>::pi * toneHz * (start + i) / fs));
+            float* chans[] = { out.data() + start };
+            cut.process (chans, 1, block);
+        }
+
+        const double sineD2 = amplitude * juce::square (2.0 * juce::MathConstants<double>::pi * toneHz / fs);
+        double worst = 0, worstAt = 0;
+        for (size_t i = 2400; i + 1 < out.size(); ++i) // skip the start-up
+        {
+            const double d2 = std::abs (double (out[i + 1]) - 2.0 * out[i] + out[i - 1]);
+            if (d2 > worst) { worst = d2; worstAt = double (i) / fs; }
+        }
+        const double ratio = worst / sineD2;
+        const bool pass = ratio < 2.0;
+        ok &= pass;
+        std::printf ("  clicks   %-8s sweep + slope changes: worst jump %.2fx the sine's own at %.4f s  %s\n",
+                     isLow ? "lowCut" : "highCut", ratio, worstAt, pass ? "PASS" : "FAIL");
+    }
+
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
+// ---- Tone control checks -------------------------------------------------------------
+
+int runTone (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    const auto type = amp.toneCircuit;
+    const auto ref = amp.toneReference;
+    const auto names = toneKnobNames (type);
+    const auto refCircuit = solveToneCircuit (type, ref);
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+
+    // 1. Treble/Bass circuit against the SPICE plot of the same network at
+    //    ampbooks.com/mobile/classic-circuits/vox-ac30 (values read off the plot).
+    if (type == ToneCircuitType::voxTopBoost)
+    {
+        struct Published { double treble, bass, hz, db; };
+        double worst = 0;
+        for (auto p : { Published { 0, 0, 100, -21.5 }, { 0, 0, 1000, -21.0 }, { 0, 0, 10000, -20.4 },
+                        { 1, 0, 100, -29.1 }, { 1, 0, 1000, -18.7 }, { 1, 0, 10000, -2.7 },
+                        { 0, 1, 100, -5.9 }, { 0, 1, 1000, -22.8 }, { 0, 1, 10000, -41.3 },
+                        { 1, 1, 100, -14.8 }, { 1, 1, 480, -39.0 }, { 1, 1, 1000, -21.5 }, { 1, 1, 10000, -2.7 } })
+        {
+            const double e = toneStackMagnitudeDb (solveToneCircuit (type, { p.treble, p.bass, 0.0 }), p.hz) - p.db;
+            if (std::abs (e) > std::abs (worst)) worst = e;
+        }
+        std::printf ("  circuit vs published plot: max %+.2f dB  %s\n", worst, verdict (std::abs (worst) < 0.6));
+    }
+
+    // 2 and 3. The real filters, measured through ToneStage.
+    auto deltaDb = [&] (const ToneCircuit& c, double hz) { return toneCircuitMagnitudeDb (c, hz) - toneCircuitMagnitudeDb (refCircuit, hz); };
+    const auto freqs = logFrequencies (200);
+    for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0 })
+    {
+        ToneStage stage;
+        stage.prepare (fs, 1, type, ref, ref);
+        std::vector<float> x (48000);
+        juce::Random rng (1);
+        for (auto& v : x) v = rng.nextFloat() - 0.5f;
+        auto y = x;
+        float* chans[] = { y.data() };
+        stage.process (chans, 1, (int) y.size());
+        double residual = 0;
+        for (size_t i = 0; i < x.size(); ++i) residual = std::max (residual, std::abs (double (y[i]) - double (x[i])));
+        const double nullDb = 20.0 * std::log10 (std::max (residual, 1.0e-10) / 0.5);
+
+        double worstDb = 0, worstHz = 0;
+        ToneKnobs worstKnobs {};
+        for (int t = 0; t <= 10; ++t)
+            for (int b = 0; b <= 10; ++b)
+                for (int c = 0; c <= 10; ++c)
+                {
+                    const ToneKnobs k { t / 10.0, b / 10.0, c / 10.0 };
+                    const auto circuit = solveToneCircuit (type, k);
+                    stage.prepare (fs, 1, type, ref, k);
+                    for (double hz : freqs)
+                    {
+                        const double e = digitalMagnitudeDb (stage.getSections(), hz, fs) - deltaDb (circuit, hz);
+                        if (! (std::abs (e) <= std::abs (worstDb))) { worstDb = e; worstHz = hz; worstKnobs = k; }
+                    }
+                }
+        std::printf ("  %4.1f kHz: default nulls to %.0f dB  %s;  1331 knob positions vs circuit: max %+.3f dB at %.0f Hz (knobs %.0f %.0f %.0f)  %s\n",
+                     fs / 1000.0, nullDb, verdict (nullDb < -120.0), worstDb, worstHz,
+                     worstKnobs[0] * 10, worstKnobs[1] * 10, worstKnobs[2] * 10, verdict (std::abs (worstDb) <= toleranceDb));
+    }
+
+    // 4. Clicks: a sine while one knob jumps end to end every 0.25 s (worse than
+    //    any hand), judged like the cut filters.
+    const double fs = 48000.0;
+    for (int knob = 0; knob < 4; ++knob)
+        for (double toneHz : { 110.0, 1000.0 })
+        {
+            ToneStage stage;
+            stage.prepare (fs, 1, type, ref, ref);
+            std::vector<float> out ((size_t) (4 * 48000));
+            constexpr int block = 128;
+            for (int start = 0; start < (int) out.size(); start += block)
+            {
+                const double v = (start / 12000) % 2 == 0 ? 0.0 : 1.0;
+                auto k = ref;
+                for (int i = 0; i < 3; ++i)
+                    if (knob == i || knob == 3)
+                        k[(size_t) i] = v;
+                stage.setTarget (k);
+                for (int i = 0; i < block; ++i)
+                    out[(size_t) (start + i)] = float (0.1 * std::sin (juce::MathConstants<double>::twoPi * toneHz * (start + i) / fs));
+                float* chans[] = { out.data() + start };
+                stage.process (chans, 1, block);
+            }
+            // The knob can boost the sine, so compare with the loudest settled level.
+            double peak = 0, worstD2 = 0;
+            for (size_t i = 0; i + 2 < out.size(); ++i)
+            {
+                peak = std::max (peak, std::abs (double (out[i])));
+                worstD2 = std::max (worstD2, std::abs (double (out[i + 2]) - 2.0 * out[i + 1] + out[i]));
+            }
+            const double ratio = worstD2 / (peak * juce::square (juce::MathConstants<double>::twoPi * toneHz / fs));
+            std::printf ("  clicks   %-9s %5.0f Hz sine: worst jump %.2fx the sine's own  %s\n", knob < 3 ? names[(size_t) knob] : "all three", toneHz, ratio, verdict (ratio < 2.0));
+        }
+
+    // 5. Cost while knobs move continuously.
+    {
+        ToneStage stage;
+        stage.prepare (fs, 1, type, ref, ref);
+        std::vector<float> buf (480000, 0.1f);
+        const auto begin = juce::Time::getMillisecondCounterHiRes();
+        for (int start = 0; start + 480 <= (int) buf.size(); start += 480)
+        {
+            const double v = 0.5 + 0.5 * std::sin (start * 1.0e-4);
+            stage.setTarget ({ v, 1.0 - v, v });
+            float* chans[] = { buf.data() + start };
+            stage.process (chans, 1, 480);
+        }
+        const double percent = (juce::Time::getMillisecondCounterHiRes() - begin) / 10000.0 * 100.0;
+        std::printf ("  CPU with all knobs moving, 48 kHz mono: %.2f%% of one core  %s\n", percent, verdict (percent < 5.0));
+    }
+
+    // What each knob does, relative to the default sound.
+    std::printf ("\n  change in dB at     60   100   200   400   800  1.6k    3k    5k    8k\n");
+    for (size_t knob = 0; knob < 3; ++knob)
+        for (double v : { 0.0, 0.25, 0.75, 1.0 })
+        {
+            auto k = ref;
+            k[knob] = v;
+            std::printf ("  %-8s %4.1f  ", names[knob], v * 10);
+            for (double hz : { 60.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3000.0, 5000.0, 8000.0 })
+                std::printf (" %+5.1f", deltaDb (solveToneCircuit (type, k), hz));
+            std::printf ("\n");
+        }
+
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
+// ---- Artifacts checks ----------------------------------------------------------------
+
+// A plucked-string stand-in: 14 decaying harmonics with a 2 ms pick noise burst.
+std::vector<float> pluck (double f0, double peakDb, double fs, double seconds)
+{
+    std::vector<float> x ((size_t) (seconds * fs));
+    float top = 0;
+    juce::Random rng (3);
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        const double t = double (i) / fs;
+        double v = 0;
+        for (int h = 1; h <= 14; ++h)
+            v += std::sin (juce::MathConstants<double>::twoPi * f0 * h * t + h * h) / h * std::exp (-t * (1.2 + 0.5 * h));
+        v *= 1.0 - std::exp (-t / 0.0015);
+        v += 0.5 * (rng.nextDouble() - 0.5) * std::exp (-t / 0.002);
+        x[i] = (float) v;
+        top = std::max (top, std::abs (x[i]));
+    }
+    for (auto& v : x) v *= (float) juce::Decibels::decibelsToGain (peakDb) / top;
+    return x;
+}
+
+int runArtifacts (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    auto run = [] (ArtifactsStage& stage, std::vector<float>& x, size_t start, size_t n)
+    {
+        float* chans[] = { x.data() + start };
+        stage.process (chans, 1, (int) n);
+    };
+
+    // 1. At 0 the audio is bit-for-bit untouched, including after the knob returns.
+    {
+        ArtifactsStage stage;
+        stage.prepare (48000.0, 1, amp.artifacts, 1.0, 0.0);
+        auto x = pluck (110.0, -6.0, 48000.0, 3.0);
+        const auto dry = x;
+        stage.setTarget (0.0, 0.0);
+        run (stage, x, 0, x.size());
+        std::printf ("  at 0: audio %s\n", verdict (std::equal (x.begin() + 24000, x.end(), dry.begin() + 24000)));
+    }
+
+    // 2. Harmonics of a loud steady sine, fully up. Bins are chosen so the sine fits
+    //    the window exactly; everything outside the sine's own bins counts.
+    for (double want : { 82.4, 110.0, 220.0, 440.0, 1000.0, 3000.0 })
+    {
+        constexpr int order = 16, n = 1 << order;
+        constexpr double fs = 48000.0;
+        const int bin = (int) std::lround (want * n / fs);
+        ArtifactsStage stage;
+        stage.prepare (fs, 1, amp.artifacts, 1.0, 0.0);
+        std::vector<float> x (size_t (n * 8));
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = float (0.5 * std::sin (juce::MathConstants<double>::twoPi * bin * double (i % n) / n));
+        run (stage, x, 0, x.size());
+        // Goertzel-style sums in double precision: a float FFT's own noise is too high.
+        auto level = [&] (int k)
+        {
+            std::complex<double> sum;
+            const auto step = std::polar (1.0, -juce::MathConstants<double>::twoPi * k / n);
+            std::complex<double> w (1.0, 0.0);
+            for (size_t i = x.size() - n; i < x.size(); ++i, w *= step)
+                sum += double (x[i]) * w;
+            return std::abs (sum);
+        };
+        const double fundamental = level (bin);
+        double worst = 0;
+        int worstH = 0;
+        for (int h = 2; h <= 10 && bin * h < n / 2; ++h)
+            if (const double l = level (bin * h); l > worst) { worst = l; worstH = h; }
+        const double db = 20.0 * std::log10 (worst / fundamental + 1.0e-20);
+        std::printf ("  sine %5.0f Hz at -6 dBFS, knob 10: loudest harmonic %.0f dB (number %d)  %s\n", want, db, worstH, verdict (db < -100.0));
+    }
+
+    // 3. Clicks while the knob jumps end to end.
+    {
+        ArtifactsStage stage;
+        stage.prepare (48000.0, 1, amp.artifacts, 0.0, 0.0);
+        std::vector<float> x (48000 * 4);
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = float (0.25 * std::sin (juce::MathConstants<double>::twoPi * 110.0 * double (i) / 48000.0));
+        for (size_t start = 0; start < x.size(); start += 128)
+        {
+            stage.setTarget ((start / 12000) % 2 == 0 ? 0.0 : 1.0, 0.0);
+            run (stage, x, start, std::min<size_t> (128, x.size() - start));
+        }
+        double peak = 0, worst = 0;
+        for (size_t i = 0; i + 2 < x.size(); ++i)
+        {
+            peak = std::max (peak, std::abs (double (x[i])));
+            worst = std::max (worst, std::abs (double (x[i + 2]) - 2.0 * x[i + 1] + x[i]));
+        }
+        const double ratio = worst / (peak * juce::square (juce::MathConstants<double>::twoPi * 110.0 / 48000.0));
+        std::printf ("  clicks   knob jumping, 110 Hz sine: worst jump %.2fx the sine's own  %s\n", ratio, verdict (ratio < 2.0));
+    }
+
+    // 4. Gain through a note: A2 plucked, at several levels. Also compared across
+    //    sample rates.
+    const std::array<double, 12> times { 1, 3, 10, 20, 40, 70, 100, 200, 400, 700, 1000, 2000 };
+    auto trace = [&] (double peakDb, double fs, double amount)
+    {
+        ArtifactsStage stage;
+        stage.prepare (fs, 1, amp.artifacts, amount, 0.0);
+        auto x = pluck (110.0, peakDb, fs, 2.1);
+        std::vector<std::pair<double, double>> g;
+        size_t pos = 0;
+        for (double ms : times)
+        {
+            const auto end = (size_t) std::lround (ms * 0.001 * fs);
+            run (stage, x, pos, end - pos);
+            pos = end;
+            g.push_back ({ stage.getGainDb(), stage.getLowGainDb() });
+        }
+        return g;
+    };
+    // The pick (first 8 ms) must come out no louder, relative to the note that
+    // follows (60 to 200 ms), than it went in: rounded off, not emphasised.
+    {
+        ArtifactsStage stage;
+        stage.prepare (48000.0, 1, amp.artifacts, 1.0, 0.0);
+        const auto dry = pluck (110.0, -9.0, 48000.0, 1.0);
+        auto wet = dry;
+        run (stage, wet, 0, wet.size());
+        auto peakDb = [] (const std::vector<float>& x, size_t from, size_t to)
+        {
+            float p = 0;
+            for (size_t i = from; i < to; ++i) p = std::max (p, std::abs (x[i]));
+            return juce::Decibels::gainToDecibels (double (p));
+        };
+        const double change = (peakDb (wet, 0, 384) - peakDb (wet, 2880, 9600)) - (peakDb (dry, 0, 384) - peakDb (dry, 2880, 9600));
+        std::printf ("  pick attack relative to the note: %+.1f dB  %s\n", change, verdict (change <= 0.0));
+    }
+
+    double worstRate = 0;
+    for (double fs : { 44100.0, 96000.0 })
+    {
+        const auto a = trace (-9.0, 48000.0, 1.0), b = trace (-9.0, fs, 1.0);
+        for (size_t i = 3; i < a.size(); ++i) // the pick noise differs, so skip the first ms
+            worstRate = std::max ({ worstRate, std::abs (a[i].first - b[i].first), std::abs (a[i].second - b[i].second) });
+    }
+    std::printf ("  44.1 and 96 kHz behave like 48 kHz: within %.2f dB  %s\n", worstRate, verdict (worstRate < 0.3));
+
+    std::printf ("\n  gain in dB, ms after the pick:  ");
+    for (double ms : times) std::printf ("%6.0f", ms);
+    for (auto [label, db, amount] : { std::tuple { "hard  (-6 dBFS) knob 10", -6.0, 1.0 }, std::tuple { "usual (-12)     knob 10", -12.0, 1.0 },
+                                      std::tuple { "soft  (-26)     knob 10", -26.0, 1.0 }, std::tuple { "usual (-12)     knob 5", -12.0, 0.5 } })
+    {
+        const auto g = trace (db, 48000.0, amount);
+        std::printf ("\n  %-24s mids ", label);
+        for (auto& v : g) std::printf (" %+5.1f", v.first);
+        std::printf ("\n  %-24s bass ", "");
+        for (auto& v : g) std::printf (" %+5.1f", v.second);
+    }
+    std::printf (ok ? "\nALL PASS\n" : "\nFAILED\n");
+    return ok ? 0 : 1;
+}
+
+// ---- Whole signal path ---------------------------------------------------------------
+
+int runEngine (const juce::StringArray& ampPaths)
+{
+    std::vector<AmpModel> amps;
+    std::vector<AmpSettings> settings;
+    for (const auto& p : ampPaths)
+    {
+        amps.push_back (getAmp (juce::File::getCurrentWorkingDirectory().getChildFile (p)));
+        settings.push_back (defaultSettings (amps.back()));
+    }
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+
+    constexpr int order = 17, length = 1 << order;
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+        for (size_t a = 0; a < amps.size(); ++a)
+        {
+            // Start on another amp and switch, so this covers restarting too.
+            AmpSelector selector;
+            selector.prepare (amps, fs, 512, 1, int ((a + 1) % amps.size()), settings);
+            std::vector<float> x (size_t (length + 48000), 0.0f);
+            x[48000] = 1.0f;
+            for (size_t start = 0; start < x.size(); start += 480)
+            {
+                float* chans[] = { x.data() + start };
+                selector.process (chans, 1, (int) std::min<size_t> (480, x.size() - start), int (a), settings);
+            }
+            x.erase (x.begin(), x.begin() + 48000);
+            const auto spec = spectrumDb (x, order);
+            const auto e = compareSpectrum (spec, fs, order, [&] (double hz) { return analogMagnitudeDb (amps[a].refined, hz); });
+            std::printf ("  defaults %-18s %5.1f kHz: whole path vs Refined voice max %+.3f dB  %s\n",
+                         amps[a].name.toRawUTF8(), fs / 1000.0, e.maxDb, verdict (std::abs (e.maxDb) <= toleranceDb));
+        }
+
+    // The window's EQ curve against the sound itself, with every knob moved.
+    for (const auto& amp : amps)
+        for (bool refined : { true, false })
+        {
+            constexpr double fs = 48000.0;
+            AmpSettings s;
+            s.refined = refined;
+            s.tone = { 0.8, 0.3, 0.6 };
+            s.lowCutHz = 90.0;    s.lowCutSlope = 12;
+            s.highCutHz = 7000.0; s.highCutSlope = 24;
+            AmpEngine engine;
+            engine.prepare (amp, fs, 1, s);
+            std::vector<float> x (size_t (length), 0.0f);
+            x[0] = 1.0f;
+            float* chans[] = { x.data() };
+            engine.process (chans, 1, length, s);
+            const auto curve = designEqCurve (amp, s, fs);
+            const double level = (refined ? amp.refined : amp.real).outputGainDb;
+            const auto e = compareSpectrum (spectrumDb (x, order), fs, order, [&] (double hz) { return digitalMagnitudeDb (curve, hz, fs) + level; });
+            std::printf ("  EQ view  %-18s %-7s: curve vs sound max %+.4f dB  %s\n", amp.name.toRawUTF8(), refined ? "Refined" : "Real",
+                         e.maxDb, verdict (std::abs (e.maxDb) < 0.01));
+        }
+
+    for (auto& s : settings)
+        s.artifacts = 1.0; // the harder case: each amp moves the gain differently
+    for (double toneHz : { 110.0, 1000.0 })
+    {
+        constexpr double fs = 48000.0;
+        AmpSelector selector;
+        selector.prepare (amps, fs, 512, 1, 0, settings);
+        std::vector<float> x (48000 * 4);
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = float (0.1 * std::sin (juce::MathConstants<double>::twoPi * toneHz * double (i) / fs));
+        for (size_t start = 0; start + 480 <= x.size(); start += 480)
+        {
+            float* chans[] = { x.data() + start };
+            selector.process (chans, 1, 480, int (start / 12000) % (int) amps.size(), settings);
+        }
+        double peak = 0, worst = 0;
+        for (size_t i = 4800; i + 2 < x.size(); ++i)
+        {
+            peak = std::max (peak, std::abs (double (x[i])));
+            worst = std::max (worst, std::abs (double (x[i + 2]) - 2.0 * x[i + 1] + x[i]));
+        }
+        const double ratio = worst / (peak * juce::square (juce::MathConstants<double>::twoPi * toneHz / fs));
+        std::printf ("  clicks   switching amps, %4.0f Hz sine: worst jump %.2fx the sine's own  %s\n", toneHz, ratio, verdict (ratio < 2.0));
+    }
+
+    // Master: exact level with Artifacts up (so it doesn't drive them), true silence
+    // when off, and no clicks when it jumps.
+    {
+        constexpr double fs = 48000.0;
+        auto render = [&] (auto volumeAt)
+        {
+            AmpEngine engine;
+            auto s = settings[0];
+            s.volume = volumeAt (0);
+            engine.prepare (amps[0], fs, 1, s);
+            std::vector<float> x (48000 * 3);
+            for (size_t i = 0; i < x.size(); ++i)
+                x[i] = float (0.1 * std::sin (juce::MathConstants<double>::twoPi * 110.0 * double (i) / fs));
+            for (size_t start = 0; start < x.size(); start += 480)
+            {
+                s.volume = volumeAt (start);
+                float* chans[] = { x.data() + start };
+                engine.process (chans, 1, 480, s);
+            }
+            return x;
+        };
+        const auto unity = render ([] (size_t) { return 1.0; });
+        const auto half = render ([] (size_t) { return 0.5; });
+        const auto off = render ([] (size_t) { return 0.0; });
+        const auto jumping = render ([] (size_t i) { return (i / 12000) % 2 == 0 ? 0.0 : 4.0; });
+        double worstLevel = 0, peak = 0, worst = 0;
+        bool silent = true;
+        for (size_t i = 0; i < unity.size(); ++i)
+        {
+            worstLevel = std::max (worstLevel, std::abs (double (half[i]) - 0.5 * double (unity[i])));
+            silent = silent && juce::exactlyEqual (off[i], 0.0f);
+        }
+        for (size_t i = 4800; i + 2 < jumping.size(); ++i)
+        {
+            peak = std::max (peak, std::abs (double (jumping[i])));
+            worst = std::max (worst, std::abs (double (jumping[i + 2]) - 2.0 * jumping[i + 1] + jumping[i]));
+        }
+        const double ratio = worst / (peak * juce::square (juce::MathConstants<double>::twoPi * 110.0 / fs));
+        std::printf ("  master   half is exactly half  %s;  off is silent  %s;  jumping off to +12 dB: %.2fx the sine's own  %s\n",
+                     verdict (worstLevel < 1.0e-7), verdict (silent), ratio, verdict (ratio < 2.0));
+    }
+
+    for (size_t a = 0; a < amps.size(); ++a)
+    {
+        AmpSelector selector;
+        selector.prepare (amps, 48000.0, 480, 1, (int) a, settings);
+        std::vector<float> x (480);
+        juce::Random rng (1);
+        const auto begin = juce::Time::getMillisecondCounterHiRes();
+        for (int block = 0; block < 1000; ++block)
+        {
+            for (auto& v : x) v = 0.1f * (rng.nextFloat() - 0.5f);
+            float* chans[] = { x.data() };
+            selector.process (chans, 1, 480, (int) a, settings);
+        }
+        std::printf ("  CPU      %-18s 48 kHz mono: %.2f%% of one core\n", amps[a].name.toRawUTF8(),
+                     (juce::Time::getMillisecondCounterHiRes() - begin) / 100.0);
+    }
+
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
+// ---- Two-recording comparison ------------------------------------------------------
+
+std::vector<double> readMono (const juce::File& f, double& fs)
+{
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
+    if (reader == nullptr)
+        throw std::runtime_error ("could not read " + f.getFullPathName().toStdString());
+    fs = reader->sampleRate;
+    juce::AudioBuffer<float> buf ((int) reader->numChannels, (int) reader->lengthInSamples);
+    reader->read (&buf, 0, buf.getNumSamples(), 0, true, true);
+    std::vector<double> mono ((size_t) buf.getNumSamples(), 0.0);
+    for (int ch = 0; ch < buf.getNumChannels(); ++ch)
+        for (int i = 0; i < buf.getNumSamples(); ++i)
+            mono[(size_t) i] += double (buf.getSample (ch, i)) / double (buf.getNumChannels());
+    return mono;
+}
+
+// Welch-averaged power spectrum (Hann window, 50% overlap).
+std::vector<double> welch (const std::vector<double>& x, int order)
+{
+    const int n = 1 << order;
+    juce::dsp::FFT fft (order);
+    std::vector<double> power ((size_t) n / 2 + 1, 0.0);
+    std::vector<float> buf ((size_t) n * 2);
+    int frames = 0;
+    for (size_t start = 0; start + (size_t) n <= x.size(); start += (size_t) n / 2, ++frames)
+    {
+        std::fill (buf.begin(), buf.end(), 0.0f);
+        for (int i = 0; i < n; ++i)
+            buf[(size_t) i] = float (x[start + (size_t) i] * 0.5 * (1.0 - std::cos (2.0 * juce::MathConstants<double>::pi * i / n)));
+        fft.performFrequencyOnlyForwardTransform (buf.data(), true);
+        for (size_t i = 0; i < power.size(); ++i)
+            power[i] += double (buf[i]) * double (buf[i]);
+    }
+    if (frames == 0)
+        throw std::runtime_error ("recording too short");
+    return power;
+}
+
+int runDiff (const juce::File& refFile, const juce::File& testFile)
+{
+    double fsRef = 0, fsTest = 0;
+    const auto ref = readMono (refFile, fsRef);
+    const auto test = readMono (testFile, fsTest);
+    if (std::abs (fsRef - fsTest) > 0.5)
+        throw std::runtime_error ("the two files have different sample rates");
+
+    constexpr int order = 13;
+    const auto pr = welch (ref, order), pt = welch (test, order);
+    const double binHz = fsRef / double (1 << order);
+
+    std::printf ("%s relative to %s (%g Hz), third-octave bands:\n",
+                 testFile.getFileName().toRawUTF8(), refFile.getFileName().toRawUTF8(), fsRef);
+    double sum = 0, worst = 0, worstAt = 0;
+    int n = 0;
+    for (double hz = 25.0; hz < 0.5 * fsRef / 1.12; hz *= std::pow (2.0, 1.0 / 3.0))
+    {
+        double r = 0, t = 0;
+        for (size_t i = (size_t) std::ceil (hz / 1.12 / binHz); i <= (size_t) std::floor (hz * 1.12 / binHz); ++i)
+        {
+            r += pr[i];
+            t += pt[i];
+        }
+        const double d = 10.0 * std::log10 (t / r);
+        std::printf ("  %7.0f Hz  %+6.2f dB\n", hz, d);
+        if (hz >= testLowHz && hz <= testHighHz)
+        {
+            sum += d * d;
+            ++n;
+            if (std::abs (d) > std::abs (worst)) { worst = d; worstAt = hz; }
+        }
+    }
+    std::printf ("40 Hz-16 kHz: rms %.2f dB, max %+.2f dB at %.0f Hz\n", std::sqrt (sum / std::max (n, 1)), worst, worstAt);
+    return 0;
+}
+
+// Fits a voice to an impulse bounced through the real Pro-Q preset: the
+// preset's cuts stay fixed, its bells are refitted, and bells are added where
+// the error is largest until the voice has MAX_BANDS bands or matches within
+// 0.1 dB rms. The preset's own bands are kept as "sourceBands".
+int runFitBounce (const juce::File& bounce, const juce::File& ampFile, const juce::String& key, int maxBands)
+{
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (bounce));
+    if (reader == nullptr)
+        throw std::runtime_error ("could not read " + bounce.getFullPathName().toStdString());
+    const double fs = reader->sampleRate;
+    constexpr int order = 17;
+    juce::AudioBuffer<float> buf ((int) reader->numChannels, (int) std::min<juce::int64> (reader->lengthInSamples, 1 << order));
+    reader->read (&buf, 0, buf.getNumSamples(), 0, true, true);
+    std::vector<float> sig (buf.getReadPointer (0), buf.getReadPointer (0) + buf.getNumSamples());
+    const auto peak = std::max_element (sig.begin(), sig.end(), [] (float x, float y) { return std::abs (x) < std::abs (y); });
+    sig.erase (sig.begin(), sig.begin() + std::max<long> (0, long (peak - sig.begin()) - 64));
+    const auto spec = spectrumDb (sig, order);
+    const double binHz = fs / double (1 << order);
+
+    auto amp = loadJson (ampFile);
+    auto voiceVar = amp["voices"][juce::Identifier (key)];
+    const bool hasSource = voiceVar.hasProperty ("sourceBands");
+    const auto preset = getVoice (amp, key, hasSource ? "sourceBands" : "bands");
+
+    Fitter fitter;
+    fitter.outputGainDb = preset.outputGainDb;
+    fitter.gainPenalty = 0.6; // keeps every bell moderate (about +-8 dB) so the digital filters stay accurate
+    for (int i = 0; i < 360; ++i)
+        fitter.freqs.push_back (30.0 * std::pow (std::min (20000.0, 0.45 * fs) / 30.0, i / 359.0));
+    for (auto hz : fitter.freqs)
+        fitter.target.push_back (spec[(size_t) std::lround (hz / binHz)]);
+
+    std::vector<Band> bells;
+    for (const auto& b : preset.bands)
+        (b.type == BandType::bell ? bells : fitter.fixed).push_back (b);
+
+    // Error over the test range only (40 Hz-16 kHz), without the gain penalty.
+    auto responseErrors = [&] (const std::vector<double>& p)
+    {
+        const auto all = fitter.residuals (p);
+        std::vector<std::pair<double, double>> out; // (Hz, error)
+        for (size_t i = 0; i < fitter.freqs.size(); ++i)
+            if (fitter.freqs[i] >= testLowHz && fitter.freqs[i] <= testHighHz)
+                out.push_back ({ fitter.freqs[i], all[i] });
+        return out;
+    };
+    auto rmsOf = [&] (const std::vector<double>& p)
+    {
+        double sum = 0;
+        const auto e = responseErrors (p);
+        for (auto& [hz, err] : e) sum += err * err;
+        return std::sqrt (sum / double (e.size()));
+    };
+    auto p = Fitter::pack (bells);
+    std::printf ("%s/%s vs %s\n  preset bands as read: rms error %.3f dB\n", amp["name"].toString().toRawUTF8(),
+                 key.toRawUTF8(), bounce.getFileName().toRawUTF8(), rmsOf (p));
+    fitter.fit (p, 300);
+    std::printf ("  %d bells refitted:     rms error %.3f dB\n", int (p.size() / 3), rmsOf (p));
+
+    while (int (fitter.fixed.size() + p.size() / 3) < maxBands && rmsOf (p) > 0.1)
+    {
+        // New bell where the model is furthest from the bounce.
+        const auto e = responseErrors (p);
+        auto worst = *std::max_element (e.begin(), e.end(), [] (auto& x, auto& y) { return std::abs (x.second) < std::abs (y.second); });
+        p.insert (p.end(), { std::log (worst.first), -worst.second, std::log (2.0) });
+        fitter.fit (p, 300);
+        std::printf ("  added bell near %5.0f Hz: rms error %.3f dB\n", worst.first, rmsOf (p));
+    }
+
+    auto fitted = Fitter::unpack (p);
+    std::sort (fitted.begin(), fitted.end(), [] (const Band& x, const Band& y) { return x.freqHz < y.freqHz; });
+    std::vector<Band> result = fitter.fixed;
+    result.insert (result.end(), fitted.begin(), fitted.end());
+
+    const auto e = responseErrors (Fitter::pack (fitted));
+    auto worst = *std::max_element (e.begin(), e.end(), [] (auto& x, auto& y) { return std::abs (x.second) < std::abs (y.second); });
+    std::printf ("result: %d bands, rms %.3f dB, max %+.3f dB at %.0f Hz (40 Hz-16 kHz)\n", int (result.size()),
+                 rmsOf (Fitter::pack (fitted)), worst.second, worst.first);
+
+    auto* obj = voiceVar.getDynamicObject();
+    if (! hasSource)
+        obj->setProperty ("sourceBands", obj->getProperty ("bands"));
+    obj->setProperty ("bands", bandsToVar (result));
+    obj->setProperty ("note", "bells fitted to an impulse bounced through the Pro-Q preset (" + bounce.getFileName()
+                                  + ") by AmpTool fitbounce; sourceBands are the preset's bands as read");
+    ampFile.replaceWithText (juce::JSON::toString (amp) + "\n");
+    return 0;
+}
+
+int runSections (const juce::File& ampFile, const juce::String& key, double fs)
+{
+    const auto v = getVoice (loadJson (ampFile), key);
+    for (const auto& s : analogSections (v))
+    {
+        const auto d = matchSection (s, fs);
+        double worst = 0, at = 0;
+        for (double hz = 40; hz < 16000; hz *= 1.01)
+        {
+            const double a = 10 * std::log10 (std::norm (analogResponse (s, hz)));
+            const double g = digitalMagnitudeDb ({ d }, hz, fs);
+            if (! (std::abs (g - a) <= std::abs (worst))) { worst = g - a; at = hz; }
+        }
+        std::printf ("  %s fc %7.1f  b %.6g %.6g %.6g  a %.6g %.6g  worst %+.3f dB at %.0f Hz\n",
+                     s.a0 <= 0.0 ? "1st" : "2nd", s.centreHz, d.b0, d.b1, d.b2, d.a1, d.a2, worst, at);
+    }
+    return 0;
+}
+} // namespace
+
+int main (int argc, char** argv)
+{
+    juce::StringArray args;
+    for (int i = 1; i < argc; ++i)
+        args.add (juce::String::fromUTF8 (argv[i]));
+
+    auto file = [] (const juce::String& p) { return juce::File::getCurrentWorkingDirectory().getChildFile (p); };
+
+    try
+    {
+        if (args[0] == "sections" && args.size() == 4) return runSections (file (args[1]), args[2], args[3].getDoubleValue());
+        if (args[0] == "cuts" && args.size() == 2)    return runCuts (file (args[1]));
+        if (args[0] == "tone" && args.size() == 2)    return runTone (file (args[1]));
+        if (args[0] == "artifacts" && args.size() == 2) return runArtifacts (file (args[1]));
+        if (args[0] == "engine" && args.size() >= 2) { args.remove (0); return runEngine (args); }
+        if (args[0] == "diff" && args.size() == 3)    return runDiff (file (args[1]), file (args[2]));
+        if (args[0] == "fitbounce" && args.size() == 5) return runFitBounce (file (args[1]), file (args[2]), args[3], args[4].getIntValue());
+        if (args[0] == "test" && args.size() == 2)    return runTest (file (args[1]));
+        if (args[0] == "reduce" && args.size() == 4)  return runReduce (file (args[1]), args[2], args[3].getIntValue());
+        if (args[0] == "impulse" && args.size() == 3) return runImpulse (file (args[1]), args[2].getDoubleValue());
+        if (args[0] == "compare" && args.size() == 4) return runCompare (file (args[1]), file (args[2]), args[3]);
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf (stderr, "error: %s\n", e.what());
+        return 2;
+    }
+
+    std::fprintf (stderr, "usage:\n  AmpTool test AMP.json\n  AmpTool reduce AMP.json VOICE MAX_BANDS\n"
+                          "  AmpTool impulse OUT.wav SAMPLE_RATE\n  AmpTool compare BOUNCE.wav AMP.json VOICE\n"
+                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
+    return 2;
+}
