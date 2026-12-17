@@ -37,6 +37,7 @@ target_sources(LowVolumeAmpSim
         Source/CutFilter.cpp
         Source/ToneStack.cpp
         Source/Artifacts.cpp
+        Source/Vibrato.cpp
         Source/AmpModel.cpp
         Source/BuiltInAmps.cpp
         Source/AmpEngine.cpp)
@@ -64,7 +65,7 @@ target_link_libraries(LowVolumeAmpSim
 
 # ---- AmpTool: offline response tests and helpers (see Tests/AmpTool.cpp) ----
 juce_add_console_app(AmpTool PRODUCT_NAME "AmpTool")
-target_sources(AmpTool PRIVATE Tests/AmpTool.cpp Source/VoiceCurve.cpp Source/CutFilter.cpp Source/ToneStack.cpp Source/Artifacts.cpp Source/AmpModel.cpp Source/AmpEngine.cpp)
+target_sources(AmpTool PRIVATE Tests/AmpTool.cpp Source/VoiceCurve.cpp Source/CutFilter.cpp Source/ToneStack.cpp Source/Artifacts.cpp Source/Vibrato.cpp Source/AmpModel.cpp Source/AmpEngine.cpp)
 target_compile_definitions(AmpTool PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(AmpTool
     PRIVATE

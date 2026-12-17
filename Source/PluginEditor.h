@@ -32,9 +32,10 @@ private:
         juce::Label value;
     };
 
-    struct SlopeMenu final : public juce::ComboBox
+    // The menu under a small knob.
+    struct SmallMenu final : public juce::ComboBox
     {
-        SlopeMenu (const juce::String& name, APVTS&, const juce::String& paramId, int x);
+        SmallMenu (const juce::String& name, const juce::StringArray& items, APVTS&, const juce::String& paramId, int x);
         std::unique_ptr<APVTS::ComboBoxAttachment> attachment;
     };
 
@@ -42,7 +43,15 @@ private:
     struct AmpPanel final : public juce::Component
     {
         AmpPanel (const lvas::AmpModel&, APVTS&, juce::Component& popupParent);
+        template <typename Control, typename... Args>
+        Control& add (Args&&...);
+        void showChannel (int);
+
+        const lvas::AmpModel& amp;
         std::vector<std::unique_ptr<juce::Component>> controls;
+        std::vector<juce::Component*> toneKnobs, vibratoControls;
+        std::vector<InputJack*> jacks; // in channel order
+        std::unique_ptr<juce::ParameterAttachment> channelAttachment;
     };
 
     void showSelectedAmp();
@@ -58,13 +67,11 @@ private:
     std::vector<std::unique_ptr<AmpPanel>> panels;
     // Shared by every amp.
     juce::ComboBox ampBox;
-    ToggleSwitch voiceSwitch;
     SmallKnob sensitivity;
     NeedleMeter levelMeter, gainMeter;
     EqView eqView;
     juce::TextButton eqButton;
     std::unique_ptr<APVTS::ComboBoxAttachment> ampAttachment;
-    APVTS::ButtonAttachment voiceAttachment;
     float levelDb = -120.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LowVolumeAmpSimEditor)

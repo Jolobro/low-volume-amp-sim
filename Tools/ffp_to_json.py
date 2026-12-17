@@ -54,6 +54,9 @@ def convert(path):
         if b.get("Used") != "1" or b.get("Enabled") != "1":
             continue
         shape = SHAPES.get(int(b["Shape"]), "unknown")
+        if shape == "lowShelf" and 2.0 ** float(b["Frequency"]) < 20.0:
+            print(f"warning: band {idx} is a low shelf below 20 Hz, skipped")
+            continue
         if shape not in SUPPORTED:
             sys.exit(f"{path}: band {idx} has unsupported shape '{shape}'")
         band = {"type": shape,

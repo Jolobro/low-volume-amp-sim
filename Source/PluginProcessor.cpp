@@ -28,7 +28,6 @@ LowVolumeAmpSimProcessor::LowVolumeAmpSimProcessor()
 {
     jassert (! amps.empty());
     ampParam = state.getRawParameterValue (ampParamId);
-    voiceParam = state.getRawParameterValue (voiceParamId);
     sensitivityParam = state.getRawParameterValue (sensitivityId);
     for (const auto& amp : amps)
     {
@@ -42,6 +41,10 @@ LowVolumeAmpSimProcessor::LowVolumeAmpSimProcessor()
         p.lowCutSlope = state.getRawParameterValue (ids.lowCutSlope);
         p.highCutFreq = state.getRawParameterValue (ids.highCutFreq);
         p.highCutSlope = state.getRawParameterValue (ids.highCutSlope);
+        p.channel = state.getRawParameterValue (ids.channel); // null for parameters that don't exist
+        p.vibratoMode = state.getRawParameterValue (ids.vibratoMode);
+        p.vibratoSpeed = state.getRawParameterValue (ids.vibratoSpeed);
+        p.vibratoDepth = state.getRawParameterValue (ids.vibratoDepth);
         params.push_back (p);
     }
 }
@@ -70,6 +73,10 @@ LowVolumeAmpSimProcessor::AmpParamIds LowVolumeAmpSimProcessor::paramIds (const 
     ids.lowCutSlope = id ("lowCutSlope");
     ids.highCutFreq = id ("highCutFreq");
     ids.highCutSlope = id ("highCutSlope");
+    ids.channel = id ("channel");
+    ids.vibratoMode = id ("vibratoMode");
+    ids.vibratoSpeed = id ("vibratoSpeed");
+    ids.vibratoDepth = id ("vibratoDepth");
     return ids;
 }
 
@@ -107,9 +114,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
 
     // Version hints mark when a parameter was added (1 cuts, 2 AC30 tone, 3 amp
     // choice and Deluxe 85, 4 Artifacts,
-    // 5 Master), so hosts keep earlier ones in order.
-    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { voiceParamId, 1 }, "Voice",
-                                                              juce::StringArray { "Real", "Refined" }, 1));
+    // 5 Master, 6 channels and vibrato), so hosts keep earlier ones in order.
     layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ampParamId, 3 }, "Amp", ampNames, 0));
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { sensitivityId, 4 }, "Sensitivity",
                                                              juce::NormalisableRange<float> (-24.0f, 24.0f), 0.0f,
@@ -123,10 +128,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
         const bool first = amp.id == "ac30";
         const int cutHint = first ? 1 : 3, toneHint = first ? 2 : 3;
 
-        // Defaults are the Refined voice's own cuts and the tone reference, so a
-        // fresh instance reproduces the Refined curve exactly.
-        const auto* lc = lvas::findCut (amp.refined, lvas::BandType::lowCut);
-        const auto* hc = lvas::findCut (amp.refined, lvas::BandType::highCut);
+        // Defaults are the main voice's own cuts and the tone reference, so a
+        // fresh instance reproduces that curve exactly.
+        const auto* lc = lvas::findCut (amp.mainVoice(), lvas::BandType::lowCut);
+        const auto* hc = lvas::findCut (amp.mainVoice(), lvas::BandType::highCut);
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.lowCutFreq, cutHint }, prefix + "Low Cut",
                                                                  hzRange (20.0f, 600.0f, 120.0f),
@@ -139,9 +144,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ids.highCutSlope, cutHint }, prefix + "High Cut Slope",
                                                                   slopeNames(), hc != nullptr ? slopeIndex (hc->slopeDbPerOct) : 0));
 
-        const auto names = lvas::toneKnobNames (amp.toneCircuit);
+        const auto knobNames = lvas::toneKnobNames (amp.toneCircuit);
         for (size_t i = 0; i < lvas::numToneKnobs; ++i)
-            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.tone[i], toneHint }, prefix + names[i],
+            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.tone[i], toneHint }, prefix + knobNames[i],
                                                                      juce::NormalisableRange<float> (0.0f, 10.0f),
                                                                      (float) (amp.toneReference[i] * 10.0), knobAttrs));
 
@@ -152,6 +157,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
         // 0 dB sits at the middle of the knob. Per amp, so amps can be balanced.
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.volume, 5 }, prefix + "Master",
                                                                  volumeRange, 0.0f, volumeAttrs));
+
+        if (amp.channels.size() > 1)
+        {
+            juce::StringArray names;
+            for (const auto& c : amp.channels)
+                names.add (c.name);
+            layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ids.channel, 6 }, prefix + "Channel", names, 0));
+        }
+        if (amp.hasVibrato())
+        {
+            layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ids.vibratoMode, 6 }, prefix + "Vibrato Effect",
+                                                                      vibratoModeNames(), 0));
+            // The real amp runs from 4 to 12 Hz. This goes slower, with 4 Hz at the middle.
+            juce::NormalisableRange<float> speedRange (0.5f, 12.0f);
+            speedRange.setSkewForCentre (4.0f);
+            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.vibratoSpeed, 6 }, prefix + "Vibrato Speed",
+                                                                     speedRange, 6.0f,
+                                                                     juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction (
+                                                                         [] (float v, int) { return juce::String (v, 1) + " Hz"; })));
+            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.vibratoDepth, 6 }, prefix + "Vibrato Depth",
+                                                                     juce::NormalisableRange<float> (0.0f, 10.0f), 7.0f, knobAttrs));
+        }
     }
     return layout;
 }
@@ -165,7 +192,14 @@ lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const
 {
     const auto& p = params[ampIndex];
     lvas::AmpSettings s;
-    s.refined = voiceParam->load() >= 0.5f;
+    if (p.channel != nullptr)
+        s.channel = juce::jlimit (0, (int) amps[ampIndex].channels.size() - 1, juce::roundToInt (p.channel->load()));
+    if (p.vibratoMode != nullptr)
+    {
+        s.vibrato.mode = (lvas::VibratoMode) juce::jlimit (0, 3, juce::roundToInt (p.vibratoMode->load()));
+        s.vibrato.speedHz = p.vibratoSpeed->load();
+        s.vibrato.depth = p.vibratoDepth->load() / 10.0;
+    }
     for (size_t k = 0; k < lvas::numToneKnobs; ++k)
         s.tone[k] = p.tone[k]->load() / 10.0;
     s.artifacts = p.artifacts->load() / 10.0;

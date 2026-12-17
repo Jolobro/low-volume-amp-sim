@@ -9,14 +9,6 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
     if (out.id.isEmpty())
         return juce::Result::fail ("amp has no id");
 
-    const auto voices = json["voices"];
-    for (auto [key, voice] : { std::pair { "real", &out.real }, std::pair { "refined", &out.refined } })
-    {
-        const auto r = parseVoice (voices[key], *voice);
-        if (r.failed())
-            return juce::Result::fail (out.id + " " + key + ": " + r.getErrorMessage());
-    }
-
     if (! json.hasProperty ("order"))
         return juce::Result::fail (out.id + " has no menu 'order'");
     out.order = json["order"];
@@ -42,6 +34,38 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
         out.toneReference[i] = static_cast<double> (reference[juce::Identifier (key)]) / 10.0;
         if (out.toneReference[i] < 0.0 || out.toneReference[i] > 1.0)
             return juce::Result::fail (out.id + ": tone reference '" + key + "' must be 0 to 10");
+    }
+
+    // Channels, each with its voice. An amp with just one needn't list it.
+    out.voices.clear();
+    out.channels.clear();
+    juce::Array<juce::var> channels { juce::var (new juce::DynamicObject()) };
+    channels.getReference (0).getDynamicObject()->setProperty ("voice", "refined");
+    if (const auto* listed = json["channels"].getArray(); listed != nullptr && ! listed->isEmpty())
+        channels = *listed;
+
+    juce::StringArray voiceKeys;
+    for (const auto& c : channels)
+    {
+        AmpChannel channel;
+        channel.name = c["name"].toString();
+        channel.vibrato = c["vibrato"];
+        const auto inactive = c["inactiveKnobs"];
+        for (size_t i = 0; i < numToneKnobs; ++i)
+            channel.knobActive[i] = ! (inactive.isArray() && inactive.getArray()->contains (juce::String (names[i]).toLowerCase()));
+
+        const auto key = c["voice"].toString();
+        if (! voiceKeys.contains (key)) // channels can share one
+        {
+            Voice voice;
+            const auto r = parseVoice (json["voices"][juce::Identifier (key.isEmpty() ? "missing" : key)], voice);
+            if (r.failed())
+                return juce::Result::fail (out.id + " " + key + ": " + r.getErrorMessage());
+            voiceKeys.add (key);
+            out.voices.push_back (std::move (voice));
+        }
+        channel.voice = (size_t) voiceKeys.indexOf (key);
+        out.channels.push_back (std::move (channel));
     }
 
     const auto artifacts = json["artifacts"];

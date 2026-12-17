@@ -866,6 +866,195 @@ int runArtifacts (const juce::File& ampFile)
     return ok ? 0 : 1;
 }
 
+// ---- Vibrato channel -------------------------------------------------------------
+
+int runVibrato (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    int vibratoChannel = -1;
+    for (size_t i = 0; i < amp.channels.size(); ++i)
+        if (amp.channels[i].vibrato)
+            vibratoChannel = (int) i;
+    if (vibratoChannel < 0)
+    {
+        std::printf ("%s has no vibrato channel\n", amp.name.toRawUTF8());
+        return 0;
+    }
+
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    constexpr double pi = juce::MathConstants<double>::pi, fs = 48000.0;
+    auto response = [] (const Biquad& b, double hz)
+    {
+        const auto z = std::polar (1.0, -2.0 * pi * hz / fs);
+        return (b.b0 + z * (b.b1 + z * b.b2)) / (1.0 + z * (b.a1 + z * b.a2));
+    };
+    auto db = [] (std::complex<double> h) { return 20.0 * std::log10 (std::abs (h)); };
+
+    // 1. The circuit against values read off the published plots (Zollner, fig. 10.8.16).
+    const auto lower = VibratoStage::designNetwork (0, fs), upper = VibratoStage::designNetwork (1, fs), hp = VibratoStage::designHighPass (fs);
+    auto expect = [&] (const char* what, double got, double want, double tolerance)
+    { std::printf ("  circuit  %-38s %7.1f (published %.1f)  %s\n", what, got, want, verdict (std::abs (got - want) <= tolerance)); };
+    expect ("lower network, phase at 300 Hz", std::arg (response (lower, 300.0)) * 180.0 / pi, -90.0, 8.0);
+    expect ("lower network, dB at 1040 Hz", db (response (lower, 1040.0)), -2.6, 0.3);
+    expect ("upper network, phase at 1.3 kHz", std::arg (response (upper, 1300.0)) * 180.0 / pi, -90.0, 8.0);
+    expect ("upper network, dB at 4700 Hz", db (response (upper, 4700.0)), -2.3, 0.3);
+    expect ("equal mix, dB at 2 kHz", db (0.5 * response (lower, 2000.0) + 0.5 * response (upper, 2000.0)), -6.6, 1.0);
+    expect ("high-pass, dB at 100 Hz re 1 kHz", db (response (hp, 100.0)) - db (response (hp, 1000.0)), -11.5, 1.0);
+    expect ("high-pass, dB at 200 Hz re 1 kHz", db (response (hp, 200.0)) - db (response (hp, 1000.0)), -4.9, 1.0);
+
+    auto render = [&] (double toneHz, double seconds, auto settingsAt)
+    {
+        std::vector<float> x ((size_t) (seconds * fs));
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = float (0.1 * std::sin (2.0 * pi * toneHz * double (i) / fs));
+        VibratoStage stage;
+        auto [on, v] = settingsAt (0.0);
+        stage.prepare (fs, 1, on, v);
+        for (size_t start = 0; start < x.size(); start += 480)
+        {
+            auto [engaged, now] = settingsAt (double (start) / fs);
+            stage.setTarget (engaged, now);
+            float* chans[] = { x.data() + start };
+            stage.process (chans, 1, 480);
+        }
+        return x;
+    };
+
+    // 2. Pitch, phase and level swing of a steady note, by mixing it down to 0 Hz. Its
+    // cycles must be a whole number of samples.
+    auto measure = [&] (double toneHz, VibratoSettings v)
+    {
+        const auto x = render (toneHz, 3.0, [v] (double) { return std::pair { true, v }; });
+        std::vector<std::complex<double>> base;
+        const int window = (int) std::round (2.0 * fs / toneHz); // two cycles, which removes the double frequency
+        for (size_t start = 48000; start + (size_t) window < x.size(); start += 48)
+        {
+            std::complex<double> sum;
+            for (int i = 0; i < window; ++i)
+                sum += double (x[start + (size_t) i]) * std::polar (1.0, -2.0 * pi * toneHz * double (start + (size_t) i) / fs);
+            base.push_back (sum);
+        }
+        double lo = 1e9, hi = -1e9, quiet = 1e9, loud = 0, phase = 0, phaseLo = 0, phaseHi = 0;
+        for (size_t i = 0; i + 1 < base.size(); ++i)
+        {
+            const double hz = std::arg (base[i + 1] / base[i]) * 1000.0 / (2.0 * pi);
+            phase += hz * 0.36; // degrees in 1 ms
+            phaseLo = std::min (phaseLo, phase);   phaseHi = std::max (phaseHi, phase);
+            lo = std::min (lo, hz);                hi = std::max (hi, hz);
+            quiet = std::min (quiet, std::abs (base[i])); loud = std::max (loud, std::abs (base[i]));
+        }
+        return std::tuple { hi - lo, 20.0 * std::log10 (loud / quiet), phaseHi - phaseLo };
+    };
+    {
+        const auto [swing, level, turn] = measure (2400.0, { VibratoMode::vibrato, 10.0, 1.0 });
+        std::printf ("  vibrato  full depth, 10 Hz: 2.4 kHz phase moves %.0f degrees (published 110), level %.1f dB (published up to 5)  %s\n",
+                     turn, level, verdict (std::abs (turn - 110.0) < 12.0 && level < 5.5));
+        // The published 19 Hz takes the phase to swing as a sine, which gives rate x swing (in radians).
+        std::printf ("  vibrato  so its pitch moves %.0f Hz by the published sum (19), and %.0f Hz at its exact extremes\n",
+                     10.0 * turn * pi / 180.0, swing);
+        const auto [still, steady, stillTurn] = measure (480.0, { VibratoMode::vibrato, 6.0, 0.0 });
+        std::printf ("  vibrato  depth 0: pitch moves %.3f Hz, level %.3f dB  %s\n", still, steady, verdict (still < 0.01 && steady < 0.01 && stillTurn < 0.01));
+        const auto [tremPitch, tremLevel, tremTurn] = measure (480.0, { VibratoMode::tremolo, 6.0, 0.7 });
+        std::printf ("  tremolo  default depth: level moves %.1f dB (want %.1f), pitch %.2f Hz  %s\n", tremLevel, -20.0 * std::log10 (0.3), tremPitch,
+                     verdict (std::abs (tremLevel + 20.0 * std::log10 (0.3)) < 0.5 && tremPitch < 1.0 && tremTurn < 2.0));
+    }
+
+    {
+        const auto [vibPitch, vibLevel, vibTurn] = measure (960.0, { VibratoMode::vibrato, 6.0, 0.7 });
+        const auto [tremPitch, tremLevel, tremTurn] = measure (960.0, { VibratoMode::tremolo, 6.0, 0.7 });
+        const auto [pitch, level, turn] = measure (960.0, { VibratoMode::both, 6.0, 0.7 });
+        std::printf ("  both     default depth: phase moves %.0f degrees (vibrato alone %.0f), level %.1f dB (tremolo alone %.1f)  %s\n", turn, vibTurn,
+                     level, tremLevel, verdict (std::abs (turn - vibTurn) < 1.0 && std::abs (level - tremLevel) < vibLevel + 0.1));
+        juce::ignoreUnused (vibPitch, tremPitch, tremTurn, pitch);
+    }
+
+    // 3. Other channels: not a bit changed.
+    {
+        const auto x = render (440.0, 1.0, [] (double) { return std::pair { false, VibratoSettings {} }; });
+        bool same = true;
+        for (size_t i = 0; i < x.size(); ++i)
+            same = same && juce::exactlyEqual (x[i], float (0.1 * std::sin (2.0 * pi * 440.0 * double (i) / fs)));
+        std::printf ("  bypass   other channels are bit-for-bit untouched  %s\n", verdict (same));
+    }
+
+    // Whole amp from here on.
+    auto play = [&] (std::vector<float> x, auto settingsAt)
+    {
+        AmpEngine engine;
+        engine.prepare (amp, fs, 1, settingsAt (0.0));
+        for (size_t start = 0; start + 480 <= x.size(); start += 480)
+        {
+            float* chans[] = { x.data() + start };
+            engine.process (chans, 1, 480, settingsAt (double (start) / fs));
+        }
+        return x;
+    };
+
+    // 4. Clicks: everything that can be changed, jumping while a note is held. The
+    // clicks are looked for as sudden bursts far above the note.
+    for (double toneHz : { 110.0, 440.0 })
+    {
+        auto burst = [&] (auto settingsAt)
+        {
+            std::vector<float> x (48000 * 8);
+            for (size_t i = 0; i < x.size(); ++i)
+                x[i] = float (0.1 * std::sin (2.0 * pi * toneHz * double (i) / fs));
+            x = play (x, settingsAt);
+            double peak = 0, worst = 0;
+            for (size_t i = 4800; i + 2 < x.size(); ++i)
+            {
+                peak = std::max (peak, std::abs (double (x[i])));
+                worst = std::max (worst, std::abs (double (x[i + 2]) - 2.0 * x[i + 1] + x[i]));
+            }
+            return worst / (peak * juce::square (2.0 * pi * toneHz / fs));
+        };
+        auto base = defaultSettings (amp);
+        auto onVibrato = base;
+        onVibrato.channel = vibratoChannel;
+        const double channels = burst ([&] (double t) { auto s = base; s.tone[0] = 0.9; s.channel = int (t / 0.25) % (int) amp.channels.size(); return s; });
+        const double modes = burst ([&] (double t) { auto s = onVibrato; s.vibrato.mode = (VibratoMode) (int (t / 0.25) % 4); return s; });
+        const double knobs = burst ([&] (double t) { auto s = onVibrato; const bool up = int (t / 0.25) % 2 == 1;
+                                                     s.vibrato.speedHz = up ? 12.0 : 0.5; s.vibrato.depth = up ? 1.0 : 0.0; return s; });
+        std::printf ("  clicks   %3.0f Hz sine: switching channels %.2fx, effect %.2fx, speed and depth %.2fx the sine's own  %s\n",
+                     toneHz, channels, modes, knobs, verdict (channels < 2.0 && modes < 2.0 && knobs < 2.0));
+    }
+
+    // 5. Loudness of plucked notes through each channel and effect.
+    {
+        std::vector<float> riff;
+        for (double f0 : { 82.4, 110.0, 146.8, 196.0, 246.9, 329.6, 440.0, 659.3 })
+        {
+            const auto note = pluck (f0, -12.0, fs, 1.0);
+            riff.insert (riff.end(), note.begin(), note.end());
+        }
+        auto level = [&] (AmpSettings s)
+        {
+            const auto y = play (riff, [s] (double) { return s; });
+            double sum = 0;
+            for (auto v : y) sum += double (v) * v;
+            return 10.0 * std::log10 (sum / double (y.size()));
+        };
+        const auto main = defaultSettings (amp);
+        const double reference = level (main);
+        for (size_t c = 0; c < amp.channels.size(); ++c)
+            for (auto [mode, name] : { std::pair { VibratoMode::off, "" }, std::pair { VibratoMode::vibrato, "Vibrato" }, std::pair { VibratoMode::tremolo, "Tremolo" },
+                                       std::pair { VibratoMode::both, "Both" } })
+            {
+                if (mode != VibratoMode::off && ! amp.channels[c].vibrato)
+                    continue;
+                auto s = main;
+                s.channel = (int) c;
+                s.vibrato.mode = mode;
+                std::printf ("  level    %-8s %-8s %+.1f dB RMS re %s\n", amp.channels[c].name.toRawUTF8(), name, level (s) - reference,
+                             amp.channels[0].name.toRawUTF8());
+            }
+    }
+
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
 // ---- Whole signal path ---------------------------------------------------------------
 
 int runEngine (const juce::StringArray& ampPaths)
@@ -896,18 +1085,19 @@ int runEngine (const juce::StringArray& ampPaths)
             }
             x.erase (x.begin(), x.begin() + 48000);
             const auto spec = spectrumDb (x, order);
-            const auto e = compareSpectrum (spec, fs, order, [&] (double hz) { return analogMagnitudeDb (amps[a].refined, hz); });
-            std::printf ("  defaults %-18s %5.1f kHz: whole path vs Refined voice max %+.3f dB  %s\n",
+            const auto e = compareSpectrum (spec, fs, order, [&] (double hz) { return analogMagnitudeDb (amps[a].mainVoice(), hz); });
+            std::printf ("  defaults %-18s %5.1f kHz: whole path vs main voice max %+.3f dB  %s\n",
                          amps[a].name.toRawUTF8(), fs / 1000.0, e.maxDb, verdict (std::abs (e.maxDb) <= toleranceDb));
         }
 
     // The window's EQ curve against the sound itself, with every knob moved.
     for (const auto& amp : amps)
-        for (bool refined : { true, false })
+        for (size_t channel = 0; channel < amp.channels.size(); ++channel)
         {
             constexpr double fs = 48000.0;
             AmpSettings s;
-            s.refined = refined;
+            s.channel = (int) channel;
+            s.vibrato.mode = VibratoMode::off;
             s.tone = { 0.8, 0.3, 0.6 };
             s.lowCutHz = 90.0;    s.lowCutSlope = 12;
             s.highCutHz = 7000.0; s.highCutSlope = 24;
@@ -918,9 +1108,9 @@ int runEngine (const juce::StringArray& ampPaths)
             float* chans[] = { x.data() };
             engine.process (chans, 1, length, s);
             const auto curve = designEqCurve (amp, s, fs);
-            const double level = (refined ? amp.refined : amp.real).outputGainDb;
+            const double level = amp.voiceOf ((int) channel).outputGainDb;
             const auto e = compareSpectrum (spectrumDb (x, order), fs, order, [&] (double hz) { return digitalMagnitudeDb (curve, hz, fs) + level; });
-            std::printf ("  EQ view  %-18s %-7s: curve vs sound max %+.4f dB  %s\n", amp.name.toRawUTF8(), refined ? "Refined" : "Real",
+            std::printf ("  EQ view  %-18s %-7s: curve vs sound max %+.4f dB  %s\n", amp.name.toRawUTF8(), amp.channels[channel].name.toRawUTF8(),
                          e.maxDb, verdict (std::abs (e.maxDb) < 0.01));
         }
 
@@ -1215,6 +1405,7 @@ int main (int argc, char** argv)
         if (args[0] == "cuts" && args.size() == 2)    return runCuts (file (args[1]));
         if (args[0] == "tone" && args.size() == 2)    return runTone (file (args[1]));
         if (args[0] == "artifacts" && args.size() == 2) return runArtifacts (file (args[1]));
+        if (args[0] == "vibrato" && args.size() == 2) return runVibrato (file (args[1]));
         if (args[0] == "engine" && args.size() >= 2) { args.remove (0); return runEngine (args); }
         if (args[0] == "diff" && args.size() == 3)    return runDiff (file (args[1]), file (args[2]));
         if (args[0] == "fitbounce" && args.size() == 5) return runFitBounce (file (args[1]), file (args[2]), args[3], args[4].getIntValue());
@@ -1231,6 +1422,6 @@ int main (int argc, char** argv)
 
     std::fprintf (stderr, "usage:\n  AmpTool test AMP.json\n  AmpTool reduce AMP.json VOICE MAX_BANDS\n"
                           "  AmpTool impulse OUT.wav SAMPLE_RATE\n  AmpTool compare BOUNCE.wav AMP.json VOICE\n"
-                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
+                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool vibrato AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
     return 2;
 }

@@ -102,9 +102,14 @@ juce::Font sans (float size, const char* style = "Medium") { return juce::Font (
 
 AmpLook::AmpLook (const lvas::AmpModel& amp)
     : vox (amp.look == lvas::AmpLookType::voxPanel),
+      vibrato (amp.hasVibrato()),
       toneNames (lvas::toneKnobNames (amp.toneCircuit)),
       ink (vox ? 0xfff2dfb4 : 0xffeef0f1)
 {
+    if (amp.channels.size() > 1)
+        for (const auto& c : amp.channels)
+            jackNames.insert (0, c.name); // the main channel is on the right, as on the AC30
+
     const auto dark = vox ? Colour (0xff2a100c) : Colour (0xff1a1b1d);
     setColour (juce::ComboBox::textColourId, ink);
     setColour (juce::Label::textColourId, ink);
@@ -281,25 +286,23 @@ void AmpLook::drawBackground (juce::Graphics& g) const
     for (auto meter : { layout::levelMeter, layout::gainMeter })
     {
         g.setColour (Colour (0xff0c0c0d));
-        g.fillRoundedRectangle (meter.toFloat().expanded (4.0f), 6.0f);
+        g.fillRoundedRectangle (meter.translated (0, jackNames.isEmpty() ? 0 : layout::meterShift).toFloat().expanded (4.0f), 6.0f);
     }
+    for (int i = 0; i < jackNames.size(); ++i)
+        drawLettering (g, jackNames[i], 14.0f, centred (layout::jackX[(size_t) i], layout::bigLabelY + 2), juce::Justification::centred);
 
     g.setColour (ink.withAlpha (0.3f));
     g.fillRect ((float) layout::panel.getX() + 36.0f, (float) layout::dividerY, (float) layout::panel.getWidth() - 72.0f, 1.0f);
 
-    for (auto [x, text] : { std::pair { layout::lowCutX, "Low Cut" }, std::pair { layout::highCutX, "High Cut" },
-                            std::pair { layout::sensitivityX, "Sensitivity" } })
+    const auto& row = layout::smallRow (vibrato);
+    for (auto [x, text] : { std::pair { row.lowCut, "Low Cut" }, std::pair { row.highCut, "High Cut" }, std::pair { row.sensitivity, "Sensitivity" },
+                            std::pair { row.speed, "Speed" }, std::pair { row.depth, "Depth" } })
     {
+        if (x == 0)
+            continue;
         drawTicks (g, x, layout::smallY, layout::smallRadius, false);
         drawLettering (g, text, 16.0f, { x + layout::smallTextOffset, layout::smallY - 33, 150, 20 }, juce::Justification::centredLeft);
     }
-
-    const auto s = layout::voiceSwitch;
-    drawLettering (g, "Voice", 16.0f, { s.x + 36, s.y - 10, 90, 20 }, juce::Justification::centredLeft);
-    g.setColour (ink);
-    g.setFont (sans (13.5f));
-    g.drawText ("Refined", s.x - 40, s.y - 46, 80, 16, juce::Justification::centred);
-    g.drawText ("Real", s.x - 40, s.y + 24, 80, 16, juce::Justification::centred);
 
     // Grille.
     const auto grille = layout::grille.toFloat();
@@ -490,25 +493,40 @@ void NeedleMeter::paint (juce::Graphics& g)
     g.fillRect (area.withHeight (area.getHeight() * 0.45f));
 }
 
-// ---- ToggleSwitch --------------------------------------------------------------------
+// ---- InputJack ------------------------------------------------------------------------
 
-void ToggleSwitch::paintButton (juce::Graphics& g, bool, bool)
+InputJack::InputJack (const juce::String& channel) : juce::Button (channel + " input")
 {
-    const float cx = (float) getWidth() * 0.5f, cy = (float) getHeight() * 0.5f;
-    shadow (g, cx, cy + 2.0f, 18.0f, 0.7f);
-    const Rect ring (cx - 13.0f, cy - 13.0f, 26.0f, 26.0f);
-    g.setGradientFill (chrome (ring));
-    g.fillEllipse (ring);
-    g.setColour (Colour (0xff1a1a1a));
-    g.fillEllipse (ring.reduced (5.5f));
+    setTitle (channel + " input");
+    setRadioGroupId (1, juce::dontSendNotification);
+    setClickingTogglesState (true);
+}
 
-    const float tip = getToggleState() ? -19.0f : 19.0f;
-    juce::Path lever;
-    lever.startNewSubPath (cx, cy);
-    lever.lineTo (cx, cy + tip);
-    const juce::PathStrokeType::EndCapStyle cap = juce::PathStrokeType::rounded;
-    g.setColour (Colour (0xff6f767b));
-    g.strokePath (lever, juce::PathStrokeType (9.5f, juce::PathStrokeType::curved, cap));
-    g.setColour (Colour (0xffd8dde0));
-    g.strokePath (lever, juce::PathStrokeType (7.0f, juce::PathStrokeType::curved, cap));
+void InputJack::paintButton (juce::Graphics& g, bool hover, bool)
+{
+    const float cx = (float) getWidth() * 0.5f, cy = (float) centreY;
+    const auto r = (float) layout::jackRadius;
+    auto disc = [&] (float radius) { return Rect (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f); };
+
+    shadow (g, cx, cy + 2.0f, r * 1.4f, 0.7f);
+    juce::Path nut;
+    nut.addPolygon ({ cx, cy }, 6, r, 0.0f);
+    g.setGradientFill (chrome (disc (r)));
+    g.fillPath (nut);
+    g.setColour (Colour (0xff3a3e41));
+    g.strokePath (nut, juce::PathStrokeType (0.8f));
+    g.setGradientFill (vertical (disc (r * 0.72f), Colour (0xff80878b), Colour (0xffc9ced1), Colour (0xfff1f3f4)));
+    g.fillEllipse (disc (r * 0.72f));
+    g.setColour (hover && ! getToggleState() ? Colour (0xff3b342c) : Colour (0xff0b0b0c));
+    g.fillEllipse (disc (r * 0.5f));
+    if (! getToggleState())
+        return;
+
+    // The plug, seen from its end.
+    shadow (g, cx, cy + 2.0f, r * 1.1f, 0.6f);
+    g.setGradientFill (vertical (disc (r * 0.86f), Colour (0xfff0d89a), Colour (0xffb98f45), Colour (0xff7d5c25)));
+    g.fillEllipse (disc (r * 0.86f));
+    juce::ColourGradient body (Colour (0xff5a5b60), cx - r * 0.3f, cy - r * 0.35f, Colour (0xff0c0c0e), cx + r * 0.6f, cy + r * 0.6f, true);
+    g.setGradientFill (body);
+    g.fillEllipse (disc (r * 0.66f));
 }

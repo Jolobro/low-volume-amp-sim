@@ -48,7 +48,7 @@ private:
 
     Curve curve, recorded;
     bool moved = false; // the knobs differ from the recorded setting
-    juce::String voiceName;
+    juce::String channelName;
     static constexpr float spectrumStep = 2.0f; // points apart
     SpectrumAnalyser inputSpectrum, outputSpectrum;
     std::vector<float> spectrumHz;

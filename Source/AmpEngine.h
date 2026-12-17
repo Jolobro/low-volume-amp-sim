@@ -2,13 +2,15 @@
 
 #include "AmpModel.h"
 #include "CutFilter.h"
+#include "Vibrato.h"
 
 namespace lvas
 {
 // One amp's knobs, as read from its parameters.
 struct AmpSettings
 {
-    bool refined = true;
+    int channel = 0; // which input
+    VibratoSettings vibrato; // heard on the Vibrato channel only
     ToneKnobs tone {};
     double artifacts = 0.0;     // 0 to 1
     double sensitivityDb = 0.0; // shifts the level Artifacts reacts to
@@ -19,15 +21,15 @@ struct AmpSettings
 
 // Every filter in an amp's path at these settings: tone controls, voice and cuts,
 // exactly as the audio runs through them. Leaves out plain level (the voice's
-// output gain and Master) and Artifacts, which follows the playing.
+// output gain and Master) and what keeps moving: Artifacts and the vibrato.
 std::vector<Biquad> designEqCurve (const AmpModel&, const AmpSettings&, double sampleRate);
 
-// An amp as it was recorded: tone knobs at their reference and the Refined voice's
-// own cuts.
+// An amp as it was recorded: tone knobs at their reference and the main voice's own
+// cuts.
 AmpSettings defaultSettings (const AmpModel&);
 
-// One amp's whole signal path: tone controls, Artifacts, voice (Real or Refined), then Low
-// Cut and High Cut, then Master volume.
+// One amp's whole signal path: vibrato circuit (on that channel only), tone controls,
+// Artifacts, the channel's voice, then Low Cut and High Cut, then Master volume.
 class AmpEngine
 {
 public:
@@ -43,15 +45,25 @@ public:
 private:
     void prepareCuts (const AmpSettings&);
 
+    // The tone knobs as the selected input hears them.
+    ToneKnobs toneFor (const AmpSettings&) const noexcept;
+
     double sampleRate = 48000.0;
-    int channelCount = 1;
+    int channelCount = 1; // audio channels
+    std::vector<AmpChannel> inputs;
+    ToneKnobs toneReference {};
     double lowCutQ = 1.0, highCutQ = 1.0;
 
     ToneStage tone;
     ArtifactsStage artifacts;
-    // Both voices always run so switching can crossfade without clicks.
-    std::vector<Cascade> realChain, refinedChain; // one per channel
-    juce::SmoothedValue<double> refinedMix;
+    VibratoStage vibrato;
+    // Every voice always runs, so switching can crossfade without clicks.
+    struct RunningVoice
+    {
+        std::vector<Cascade> chains; // one per audio channel
+        juce::SmoothedValue<double> mix;
+    };
+    std::vector<RunningVoice> voices;
     // Two one-pole smoothers in series, so the level moves without a corner.
     double volumeA = 1.0, volume = 1.0, volumeCoeff = 1.0;
     CutFilter lowCut { BandType::lowCut }, highCut { BandType::highCut };

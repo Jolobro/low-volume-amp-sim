@@ -11,7 +11,7 @@ Design principles:
 - **No clipping anywhere.** Every stage is either a linear filter or a slow, level-dependent gain change.
 - **The voice curve is the ground truth.** With the tone controls at the reference setting, the plugin must match the voice curve exactly.
 - **Controls copy the real amp.** Each amp shows the tone controls its real panel has (for example, Cut on the Vox), plus a shared set of plugin controls.
-- **Shared controls on every amp:** Artifacts, Master Volume, Low Cut, High Cut, and a Real / Refined voice switch.
+- **Shared controls on every amp:** Artifacts, Master Volume, Low Cut and High Cut. (The Real / Refined switch was removed on 2026-12-16: only the Refined curve is used.)
 - **Owned amps are measured; other amps are approximated.** Amps the user doesn't own get voice curves built from published speaker and mic data, then tuned by ear.
 
 ## Signal flow
@@ -21,7 +21,7 @@ Audio passes through six stages in the same order as a real amp, speaker and mic
 1. **Input trim and meter.** Sets the guitar level the Artifacts stage reacts to. Calibrated so a typical DI peaks around -12 dBFS.
 2. **Tone-control delta.** The modeled tone stack's response at the current knob settings, divided by its response at the reference setting. Neutral (flat) when the knobs are at the reference.
 3. **Artifacts.** Sag, bloom, low-end give and transient softening. It sits after the tone stack, where the real power section sits.
-4. **Voice curve.** The amp's speaker + mic + room voice from the Pro-Q curve, in Real or Refined form.
+4. **Voice curve.** The amp's speaker + mic + room voice from the Pro-Q curve, for the selected input channel.
 5. **Low Cut and High Cut.** User filters with variable slope (Off, 6–48 dB/oct). They replace the voice curve's own cuts rather than stacking on them, and default to the Refined voice's cut settings, so the default sound is still exactly the curve. (Added early, during Phase 2.)
 6. **Master Volume.** Output level only.
 
@@ -38,7 +38,7 @@ Version 1 ships the four owned amps. Each one shows only the tone controls its r
 | Fender Deluxe 85 | Solid state | Confirm from manual or schematic | Minimal; stiff | Your Pro-Q curves |
 | Roland JC-40 | Solid state, stereo | Treble, Middle, Bass; Bright switch to confirm | Near zero; very stiff | Your Pro-Q curves |
 
-Not in version 1: built-in reverb, vibrato, tremolo and chorus. Amps you don't own come after version 1 (see the build phases).
+Not in version 1: built-in reverb and chorus. (The AC30's vibrato and tremolo were added on 2026-12-16.) Amps you don't own come after version 1 (see the build phases).
 
 ## Voice curves
 
@@ -48,8 +48,18 @@ Each amp's voice is rebuilt as a cascade of minimum-phase filters from its exact
 - **Filter design:** Pro-Q's filters don't "cramp" near the top of the audio range the way textbook biquads do. Use a matched design (for example, Vicanek-style matched biquads) or oversample, so the response holds up above 10 kHz at 44.1 and 48 kHz.
 - **Reference render:** bounce a single-sample impulse through each Pro-Q preset in Logic at 48 kHz. That gives the exact target response, without needing any guitar recordings. Phase 1 compares the plugin against it.
 - **Pro-Q 4 bell shapes (worked out with the Deluxe 85):** bells store a Slope that makes them flat-topped. The formula is now known and built in (`proQBell` in `Source/VoiceCurve.cpp`): it predicts the AC30 bounces to within 0.1 dB rms (40 Hz-10 kHz) with nothing fitted. So voices are built straight from the preset and a bounce is only a cross-check. The AC30 Refined voice still uses its earlier fit to the bounce (`AmpTool fitbounce`). The preset's Output Level is part of the voice.
-- **Two voices per amp:** Real (the spiky measured curve) and Refined (your smoothed curve). A switch picks between them.
+- **One voice per input channel,** from the Refined (smoothed) curve. The Real curves were dropped on 2026-12-16; they're still in git history and the presets.
 - **Stored as data:** curves live in a JSON file per amp. New amps or revised curves need no code changes.
+
+## Input channels (AC30)
+
+Built 2026-12-16: Brilliance, Normal and Vib-Trem, chosen by the input jacks. Each amp lists its channels in its JSON file (`channels`); an amp without a list has one.
+
+- **Brilliance** is the original Refined curve, unchanged, and the default.
+- **Normal** is the Refined curve plus the smoothed difference between your Normal and Bright presets (Center and Side averaged), built with `Tools/derive_channel.py` and levelled to the same loudness. Treble and Bass do nothing here, as on the real amp: they belong to the Top Boost circuit, which only the Brilliance channel goes through. Cut works on every channel.
+- **Vib-Trem** has no measurement. It uses the Normal voice plus the published circuit (`Source/Vibrato.cpp`, from M. Zollner, *Physics of the Electric Guitar*, 10.8.2): two all-pass networks at 1040 and 4700 Hz with the oscillator crossfading between them, or one of them alone for tremolo, then a high-pass. A Vib + Trem mode runs both from the same oscillator (an extra; the real amp has one or the other). Speed is 0.5-12 Hz (the real amp's is about 4-12). Depth stands in for the amp's internal trimmer; how far that is usually set is unknown, so its default (7) needs tuning by ear.
+- **Presets against the circuit:** with a 500 pF Bright coupling capacitor, a 220 pF bright capacitor and Top Boost at 5/5, the JMI circuit predicts the Normal-minus-Bright difference of the presets to within about 2.5 dB from 60 Hz to 15 kHz. That also supports noon as the Treble and Bass reference.
+- `AmpTool vibrato` runs the checks.
 
 ## Tone controls and reference settings
 
@@ -114,7 +124,7 @@ Seven phases, each ending with a check that must pass before the next one starts
 
 1. **Empty plugin.** A JUCE AU that passes audio unchanged.
    - Check: `auval` passes; it loads on a guitar track in Logic and nulls against the dry signal.
-2. **AC30 voice curves.** Real and Refined curves from the exact Pro-Q band values, with the voice switch.
+2. **AC30 voice curves.** Real and Refined curves from the exact Pro-Q band values, with the voice switch (since replaced by input channels).
    - Check: the plugin's response matches the Pro-Q impulse bounce within 0.5 dB from 40 Hz to 16 kHz, at 44.1, 48 and 96 kHz.
 3. **AC30 tone controls.** Treble, Bass and Cut as deltas from the reference setting.
    - Check: at default knobs the response is identical to phase 2; turning each knob moves the curve the way the modeled circuit predicts; no clicks when knobs move.

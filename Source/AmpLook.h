@@ -27,12 +27,17 @@ constexpr std::array<int, 3> toneX { 98, 224, 350 };
 constexpr int toneRadius = 36, artifactsX = 486, artifactsRadius = 40, masterX = 622;
 constexpr int bigLabelY = 207;
 inline const juce::Rectangle<int> levelMeter { 708, 80, 118, 84 }, gainMeter { 842, 80, 118, 84 };
+// With several channels, the meters move up to make room for the input jacks.
+constexpr int meterShift = -30;
+constexpr std::array<int, 3> jackX { 743, 826, 917 };
+constexpr int jackY = 178, jackRadius = 15;
 
 // Small knobs, with their text to the right.
 constexpr int dividerY = 234, smallY = 290, smallRadius = 23;
-constexpr int lowCutX = 92, highCutX = 322, sensitivityX = 552;
-constexpr int smallTextOffset = 46;
-inline const juce::Point<int> voiceSwitch { 802, 290 };
+constexpr int smallTextOffset = 46, menuWidth = 98;
+struct SmallRow { int lowCut, highCut, sensitivity, speed, depth; };
+constexpr SmallRow threeSmall { 145, 445, 745, 0, 0 }, fiveSmall { 74, 258, 442, 632, 816 }; // without and with vibrato
+constexpr const SmallRow& smallRow (bool vibrato) { return vibrato ? fiveSmall : threeSmall; }
 } // namespace layout
 
 class AmpLook final : public juce::LookAndFeel_V4
@@ -69,7 +74,8 @@ private:
     juce::ColourGradient trim (juce::Rectangle<float>) const;
     juce::ColourGradient panelFill (juce::Rectangle<float>) const;
 
-    bool vox;
+    bool vox, vibrato;
+    juce::StringArray jackNames; // left to right; empty for a single input
     std::array<const char*, lvas::numToneKnobs> toneNames;
     juce::Colour ink;
     juce::Image background;
@@ -101,10 +107,15 @@ private:
     float needle;
 };
 
-// A two-way toggle: up is on.
-class ToggleSwitch final : public juce::Button
+// An input jack. The selected one has the guitar's plug in it. The printed label
+// below it is part of the button.
+class InputJack final : public juce::Button
 {
 public:
-    ToggleSwitch() : juce::Button ("Voice") { setClickingTogglesState (true); }
-    void paintButton (juce::Graphics&, bool, bool) override;
+    explicit InputJack (const juce::String& channel);
+    void placeAt (int x) { setBounds (x - 41, layout::jackY - centreY, 82, 66); }
+    void paintButton (juce::Graphics&, bool hover, bool) override;
+
+private:
+    static constexpr int centreY = 24;
 };

@@ -2,17 +2,33 @@
 
 namespace lvas
 {
+namespace
+{
+// Knobs that aren't in a channel's path stay at the reference, where they do nothing.
+ToneKnobs activeKnobs (const AmpChannel& channel, const ToneKnobs& knobs, const ToneKnobs& reference) noexcept
+{
+    auto out = knobs;
+    for (size_t i = 0; i < numToneKnobs; ++i)
+        if (! channel.knobActive[i])
+            out[i] = reference[i];
+    return out;
+}
+} // namespace
+
 std::vector<Biquad> designEqCurve (const AmpModel& amp, const AmpSettings& s, double fs)
 {
+    const auto& channel = amp.channels[(size_t) s.channel];
     ToneStage tone;
-    tone.prepare (fs, 1, amp.toneCircuit, amp.toneReference, s.tone);
+    tone.prepare (fs, 1, amp.toneCircuit, amp.toneReference, activeKnobs (channel, s.tone, amp.toneReference));
     auto all = tone.getSections();
 
     auto add = [&all] (const std::vector<Biquad>& more) { all.insert (all.end(), more.begin(), more.end()); };
-    add (designVoice (withoutCuts (s.refined ? amp.refined : amp.real), fs));
+    if (channel.vibrato)
+        add ({ VibratoStage::designHighPass (fs) });
+    add (designVoice (withoutCuts (amp.voiceOf (s.channel)), fs));
 
-    const auto* lc = findCut (amp.refined, BandType::lowCut);
-    const auto* hc = findCut (amp.refined, BandType::highCut);
+    const auto* lc = findCut (amp.mainVoice(), BandType::lowCut);
+    const auto* hc = findCut (amp.mainVoice(), BandType::highCut);
     add (designCut (BandType::lowCut, s.lowCutHz, s.lowCutSlope, lc != nullptr ? lc->q : 1.0, fs));
     add (designCut (BandType::highCut, s.highCutHz, s.highCutSlope, hc != nullptr ? hc->q : 1.0, fs));
     return all;
@@ -22,8 +38,8 @@ AmpSettings defaultSettings (const AmpModel& amp)
 {
     AmpSettings s;
     s.tone = amp.toneReference;
-    if (const auto* c = findCut (amp.refined, BandType::lowCut))  { s.lowCutHz = c->freqHz;  s.lowCutSlope = c->slopeDbPerOct; }
-    if (const auto* c = findCut (amp.refined, BandType::highCut)) { s.highCutHz = c->freqHz; s.highCutSlope = c->slopeDbPerOct; }
+    if (const auto* c = findCut (amp.mainVoice(), BandType::lowCut))  { s.lowCutHz = c->freqHz;  s.lowCutSlope = c->slopeDbPerOct; }
+    if (const auto* c = findCut (amp.mainVoice(), BandType::highCut)) { s.highCutHz = c->freqHz; s.highCutSlope = c->slopeDbPerOct; }
     return s;
 }
 
@@ -32,27 +48,39 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
     sampleRate = fs;
     channelCount = numChannels;
 
-    tone.prepare (fs, numChannels, amp.toneCircuit, amp.toneReference, s.tone);
+    inputs = amp.channels;
+    toneReference = amp.toneReference;
+
+    vibrato.prepare (fs, numChannels, inputs[(size_t) s.channel].vibrato, s.vibrato);
+    tone.prepare (fs, numChannels, amp.toneCircuit, amp.toneReference, toneFor (s));
     artifacts.prepare (fs, numChannels, amp.artifacts, s.artifacts, s.sensitivityDb);
 
     // The voices' own cuts are replaced by the adjustable Low Cut / High Cut.
-    for (auto [chain, voice] : { std::pair { &realChain, &amp.real }, std::pair { &refinedChain, &amp.refined } })
+    voices.clear();
+    for (size_t v = 0; v < amp.voices.size(); ++v)
     {
-        const auto sections = designVoice (withoutCuts (*voice), fs);
-        chain->assign ((size_t) numChannels, {});
-        for (auto& c : *chain)
-            c.setSections (sections, juce::Decibels::decibelsToGain (voice->outputGainDb));
+        const auto sections = designVoice (withoutCuts (amp.voices[v]), fs);
+        RunningVoice running;
+        running.chains.assign ((size_t) numChannels, {});
+        for (auto& c : running.chains)
+            c.setSections (sections, juce::Decibels::decibelsToGain (amp.voices[v].outputGainDb));
+        running.mix.reset (fs, 0.03);
+        running.mix.setCurrentAndTargetValue (inputs[(size_t) s.channel].voice == v ? 1.0 : 0.0);
+        voices.push_back (std::move (running));
     }
-    refinedMix.reset (fs, 0.03);
-    refinedMix.setCurrentAndTargetValue (s.refined ? 1.0 : 0.0);
 
-    const auto* lc = findCut (amp.refined, BandType::lowCut);
-    const auto* hc = findCut (amp.refined, BandType::highCut);
+    const auto* lc = findCut (amp.mainVoice(), BandType::lowCut);
+    const auto* hc = findCut (amp.mainVoice(), BandType::highCut);
     volumeCoeff = 1.0 - std::exp (-1.0 / (0.01 * fs));
     volume = volumeA = s.volume;
     lowCutQ = lc != nullptr ? lc->q : 1.0;
     highCutQ = hc != nullptr ? hc->q : 1.0;
     prepareCuts (s);
+}
+
+ToneKnobs AmpEngine::toneFor (const AmpSettings& s) const noexcept
+{
+    return activeKnobs (inputs[(size_t) s.channel], s.tone, toneReference);
 }
 
 void AmpEngine::prepareCuts (const AmpSettings& s)
@@ -65,37 +93,46 @@ void AmpEngine::restart (const AmpSettings& s)
 {
     // Runs on the audio thread. Like a slope change in CutFilter, preparing the
     // cuts makes a few small allocations: accepted for a rare, deliberate edit.
-    tone.jumpTo (s.tone);
+    vibrato.jumpTo (inputs[(size_t) s.channel].vibrato, s.vibrato);
+    tone.jumpTo (toneFor (s));
     artifacts.jumpTo (s.artifacts, s.sensitivityDb);
-    for (auto* chain : { &realChain, &refinedChain })
-        for (auto& c : *chain)
+    for (size_t v = 0; v < voices.size(); ++v)
+    {
+        for (auto& c : voices[v].chains)
             c.reset();
-    refinedMix.setCurrentAndTargetValue (s.refined ? 1.0 : 0.0);
+        voices[v].mix.setCurrentAndTargetValue (inputs[(size_t) s.channel].voice == v ? 1.0 : 0.0);
+    }
     volume = volumeA = s.volume;
     prepareCuts (s);
 }
 
 void AmpEngine::process (float* const* channels, int numChannels, int numSamples, const AmpSettings& s) noexcept
 {
-    numChannels = juce::jmin (numChannels, channelCount);
+    numChannels = juce::jmin (numChannels, channelCount, 2);
 
-    tone.setTarget (s.tone);
+    const auto& input = inputs[(size_t) s.channel];
+    vibrato.setTarget (input.vibrato, s.vibrato);
+    vibrato.process (channels, numChannels, numSamples);
+
+    tone.setTarget (toneFor (s));
     tone.process (channels, numChannels, numSamples);
 
     artifacts.setTarget (s.artifacts, s.sensitivityDb);
     artifacts.process (channels, numChannels, numSamples);
 
-    refinedMix.setTargetValue (s.refined ? 1.0 : 0.0);
+    for (size_t v = 0; v < voices.size(); ++v)
+        voices[v].mix.setTargetValue (input.voice == v ? 1.0 : 0.0);
     for (int i = 0; i < numSamples; ++i)
     {
-        const double mix = refinedMix.getNextValue();
-        for (int ch = 0; ch < numChannels; ++ch)
+        std::array<double, 2> out {};
+        for (auto& voice : voices)
         {
-            const double x = channels[ch][i];
-            const double r = realChain[(size_t) ch].processSample (x);
-            const double f = refinedChain[(size_t) ch].processSample (x);
-            channels[ch][i] = (float) (r + (f - r) * mix);
+            const double mix = voice.mix.getNextValue();
+            for (int ch = 0; ch < numChannels; ++ch)
+                out[(size_t) ch] += mix * voice.chains[(size_t) ch].processSample (channels[ch][i]);
         }
+        for (int ch = 0; ch < numChannels; ++ch)
+            channels[ch][i] = (float) out[(size_t) ch];
     }
 
     lowCut.setTarget (s.lowCutHz, s.lowCutSlope);

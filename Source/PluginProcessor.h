@@ -41,7 +41,6 @@ public:
     const std::vector<lvas::AmpModel>& getAmps() const noexcept { return amps; }
 
     static constexpr const char* ampParamId = "amp";
-    static constexpr const char* voiceParamId = "voice";
     static constexpr const char* sensitivityId = "sensitivity"; // suits the guitar, so shared by every amp
 
     // For the EQ view: an amp's settings as they are now, and the rate in use.
@@ -71,6 +70,8 @@ public:
     {
         std::array<juce::String, lvas::numToneKnobs> tone;
         juce::String artifacts, volume, lowCutFreq, lowCutSlope, highCutFreq, highCutSlope;
+        // Only amps with several channels, or a vibrato channel, have these.
+        juce::String channel, vibratoMode, vibratoSpeed, vibratoDepth;
     };
     static AmpParamIds paramIds (const lvas::AmpModel&);
 
@@ -80,6 +81,7 @@ public:
     // Slope menu: index -> dB/oct (0 = off).
     static constexpr std::array<int, 8> slopeChoices { 0, 6, 12, 18, 24, 30, 36, 48 };
     static juce::StringArray slopeNames();
+    static juce::StringArray vibratoModeNames() { return { "Vibrato", "Tremolo", "Off", "Vib + Trem" }; } // as in VibratoMode
 
 private:
     using RawParam = std::atomic<float>*;
@@ -87,6 +89,7 @@ private:
     {
         std::array<RawParam, lvas::numToneKnobs> tone {};
         RawParam artifacts = nullptr, volume = nullptr, lowCutFreq = nullptr, lowCutSlope = nullptr, highCutFreq = nullptr, highCutSlope = nullptr;
+        RawParam channel = nullptr, vibratoMode = nullptr, vibratoSpeed = nullptr, vibratoDepth = nullptr; // null if the amp has none
     };
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout (const std::vector<lvas::AmpModel>&);
@@ -95,7 +98,6 @@ private:
     std::vector<lvas::AmpModel> amps;
     juce::AudioProcessorValueTreeState state;
     RawParam ampParam = nullptr;
-    RawParam voiceParam = nullptr; // 0 = Real, 1 = Refined
     RawParam sensitivityParam = nullptr;
     std::vector<AmpParams> params;           // per amp
     std::vector<lvas::AmpSettings> settings; // per amp
