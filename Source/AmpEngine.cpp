@@ -2,24 +2,11 @@
 
 namespace lvas
 {
-namespace
-{
-// Knobs that aren't in a channel's path stay at the reference, where they do nothing.
-ToneKnobs activeKnobs (const AmpChannel& channel, const ToneKnobs& knobs, const ToneKnobs& reference) noexcept
-{
-    auto out = knobs;
-    for (size_t i = 0; i < numToneKnobs; ++i)
-        if (! channel.knobActive[i])
-            out[i] = reference[i];
-    return out;
-}
-} // namespace
-
 std::vector<Biquad> designEqCurve (const AmpModel& amp, const AmpSettings& s, double fs)
 {
     const auto& channel = amp.channels[(size_t) s.channel];
     ToneStage tone;
-    tone.prepare (fs, 1, amp.toneCircuit, amp.toneReference, activeKnobs (channel, s.tone, amp.toneReference));
+    tone.prepare (fs, 1, amp.toneCircuit, amp.toneReference, s.tone);
     auto all = tone.getSections();
 
     auto add = [&all] (const std::vector<Biquad>& more) { all.insert (all.end(), more.begin(), more.end()); };
@@ -49,10 +36,9 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
     channelCount = numChannels;
 
     inputs = amp.channels;
-    toneReference = amp.toneReference;
 
     vibrato.prepare (fs, numChannels, inputs[(size_t) s.channel].vibrato, s.vibrato);
-    tone.prepare (fs, numChannels, amp.toneCircuit, amp.toneReference, toneFor (s));
+    tone.prepare (fs, numChannels, amp.toneCircuit, amp.toneReference, s.tone);
     artifacts.prepare (fs, numChannels, amp.artifacts, s.artifacts, s.sensitivityDb);
 
     // The voices' own cuts are replaced by the adjustable Low Cut / High Cut.
@@ -78,11 +64,6 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
     prepareCuts (s);
 }
 
-ToneKnobs AmpEngine::toneFor (const AmpSettings& s) const noexcept
-{
-    return activeKnobs (inputs[(size_t) s.channel], s.tone, toneReference);
-}
-
 void AmpEngine::prepareCuts (const AmpSettings& s)
 {
     lowCut.prepare (sampleRate, channelCount, s.lowCutHz, s.lowCutSlope, lowCutQ);
@@ -94,7 +75,7 @@ void AmpEngine::restart (const AmpSettings& s)
     // Runs on the audio thread. Like a slope change in CutFilter, preparing the
     // cuts makes a few small allocations: accepted for a rare, deliberate edit.
     vibrato.jumpTo (inputs[(size_t) s.channel].vibrato, s.vibrato);
-    tone.jumpTo (toneFor (s));
+    tone.jumpTo (s.tone);
     artifacts.jumpTo (s.artifacts, s.sensitivityDb);
     for (size_t v = 0; v < voices.size(); ++v)
     {
@@ -114,7 +95,7 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
     vibrato.setTarget (input.vibrato, s.vibrato);
     vibrato.process (channels, numChannels, numSamples);
 
-    tone.setTarget (toneFor (s));
+    tone.setTarget (s.tone);
     tone.process (channels, numChannels, numSamples);
 
     artifacts.setTarget (s.artifacts, s.sensitivityDb);
@@ -127,7 +108,7 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
         std::array<double, 2> out {};
         for (auto& voice : voices)
         {
-            const double mix = voice.mix.getNextValue();
+            const double mix = softFade (voice.mix.getNextValue());
             for (int ch = 0; ch < numChannels; ++ch)
                 out[(size_t) ch] += mix * voice.chains[(size_t) ch].processSample (channels[ch][i]);
         }

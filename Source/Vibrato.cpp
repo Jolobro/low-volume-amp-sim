@@ -98,8 +98,8 @@ void VibratoStage::process (float* const* channels, int numChannels, int numSamp
         phase -= std::floor (phase);
         const double swing = 0.5 * depth * std::sin (juce::MathConstants<double>::twoPi * phase);
 
-        const double engaged = engagedMix.getNextValue(), vibrato = vibratoMix.getNextValue(), tremolo = tremoloMix.getNextValue(),
-                     both = bothMix.getNextValue();
+        const double engaged = softFade (engagedMix.getNextValue()), vibrato = softFade (vibratoMix.getNextValue()), tremolo = softFade (tremoloMix.getNextValue()),
+                     both = softFade (bothMix.getNextValue());
         const double towardsUpper = 0.5 + swing;
 
         // Tremolo falls to (1 - depth) of its peak, and keeps the same average power.

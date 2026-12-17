@@ -49,7 +49,7 @@ private:
 
         const lvas::AmpModel& amp;
         std::vector<std::unique_ptr<juce::Component>> controls;
-        std::vector<juce::Component*> toneKnobs, vibratoControls;
+        std::vector<juce::Component*> vibratoControls;
         std::vector<InputJack*> jacks; // in channel order
         std::unique_ptr<juce::ParameterAttachment> channelAttachment;
     };

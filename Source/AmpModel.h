@@ -15,10 +15,9 @@ enum class AmpLookType
 // One of an amp's input channels.
 struct AmpChannel
 {
-    juce::String name;                            // empty if the amp has only one
-    size_t voice = 0;                             // into AmpModel::voices
-    std::array<bool, numToneKnobs> knobActive {}; // tone knobs that are in this channel's path
-    bool vibrato = false;                         // goes through the vibrato circuit
+    juce::String name;    // empty if the amp has only one
+    size_t voice = 0;     // into AmpModel::voices
+    bool vibrato = false; // goes through the vibrato circuit
 };
 
 // One amp, as described by its JSON file in Amps/.

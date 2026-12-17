@@ -1020,7 +1020,29 @@ int runVibrato (const juce::File& ampFile)
                      toneHz, channels, modes, knobs, verdict (channels < 2.0 && modes < 2.0 && knobs < 2.0));
     }
 
-    // 5. Loudness of plucked notes through each channel and effect.
+    // 5. Treble and Bass do the same to every channel.
+    for (size_t c = 1; c < amp.channels.size(); ++c)
+    {
+        double worst = 0, most = 0;
+        for (double hz = 40.0; hz < 16000.0; hz *= 1.1)
+        {
+            auto change = [&] (int channel)
+            {
+                auto s = defaultSettings (amp);
+                s.channel = channel;
+                const double before = digitalMagnitudeDb (designEqCurve (amp, s, fs), hz, fs);
+                s.tone[0] = 0.9;
+                s.tone[1] = 0.2;
+                return digitalMagnitudeDb (designEqCurve (amp, s, fs), hz, fs) - before;
+            };
+            most = std::max (most, std::abs (change (0)));
+            worst = std::max (worst, std::abs (change ((int) c) - change (0)));
+        }
+        std::printf ("  tone     %-8s Treble and Bass change it by up to %.1f dB, within %.4f dB of %s  %s\n", amp.channels[c].name.toRawUTF8(), most, worst,
+                     amp.channels[0].name.toRawUTF8(), verdict (most > 3.0 && worst < 0.001));
+    }
+
+    // 6. Loudness of plucked notes through each channel and effect.
     {
         std::vector<float> riff;
         for (double f0 : { 82.4, 110.0, 146.8, 196.0, 246.9, 329.6, 440.0, 659.3 })

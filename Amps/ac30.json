@@ -26,19 +26,11 @@
     },
     {
       "name": "Normal",
-      "voice": "normal",
-      "inactiveKnobs": [
-        "treble",
-        "bass"
-      ]
+      "voice": "normal"
     },
     {
       "name": "Vib-Trem",
       "voice": "normal",
-      "inactiveKnobs": [
-        "treble",
-        "bass"
-      ],
       "vibrato": true
     }
   ],

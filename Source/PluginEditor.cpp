@@ -70,7 +70,7 @@ LowVolumeAmpSimEditor::AmpPanel::AmpPanel (const lvas::AmpModel& a, APVTS& state
     const auto slopes = LowVolumeAmpSimProcessor::slopeNames();
     const auto& row = layout::smallRow (amp.hasVibrato());
     for (size_t i = 0; i < lvas::numToneKnobs; ++i)
-        toneKnobs.push_back (&add<Knob> (names[i], state, ids.tone[i], popupParent, layout::toneX[i], layout::bigY, layout::toneRadius));
+        add<Knob> (names[i], state, ids.tone[i], popupParent, layout::toneX[i], layout::bigY, layout::toneRadius);
     add<Knob> ("Artifacts", state, ids.artifacts, popupParent, layout::artifactsX, layout::bigY, layout::artifactsRadius);
     add<Knob> ("Master", state, ids.volume, popupParent, layout::masterX, layout::bigY, layout::artifactsRadius);
     add<SmallKnob> ("Low Cut", state, ids.lowCutFreq, popupParent, row.lowCut);
@@ -112,16 +112,12 @@ void LowVolumeAmpSimEditor::AmpPanel::showChannel (int index)
     for (size_t i = 0; i < jacks.size(); ++i)
         jacks[i]->setToggleState ((int) i == index, juce::dontSendNotification);
 
-    // Controls that this channel doesn't go through are dimmed.
-    auto setActive = [] (juce::Component& c, bool active)
-    {
-        c.setEnabled (active);
-        c.setAlpha (active ? 1.0f : 0.35f);
-    };
-    for (size_t i = 0; i < toneKnobs.size(); ++i)
-        setActive (*toneKnobs[i], channel.knobActive[i]);
+    // The vibrato's controls are dimmed when they do nothing.
     for (auto* c : vibratoControls)
-        setActive (*c, channel.vibrato);
+    {
+        c->setEnabled (channel.vibrato);
+        c->setAlpha (channel.vibrato ? 1.0f : 0.35f);
+    }
 }
 
 // ---- Editor --------------------------------------------------------------------------

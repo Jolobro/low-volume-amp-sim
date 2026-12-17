@@ -5,6 +5,10 @@
 
 namespace lvas
 {
+// Rounds off the ends of a 0 to 1 fade, so it has no corners to hear as ticks. Two
+// opposite fades still add up to 1.
+inline double softFade (double t) noexcept { return t * t * (3.0 - 2.0 * t); }
+
 // In menu order, which is fixed: saved projects refer to it.
 enum class VibratoMode { vibrato, tremolo, off, both };
 

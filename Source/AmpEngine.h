@@ -45,13 +45,9 @@ public:
 private:
     void prepareCuts (const AmpSettings&);
 
-    // The tone knobs as the selected input hears them.
-    ToneKnobs toneFor (const AmpSettings&) const noexcept;
-
     double sampleRate = 48000.0;
     int channelCount = 1; // audio channels
     std::vector<AmpChannel> inputs;
-    ToneKnobs toneReference {};
     double lowCutQ = 1.0, highCutQ = 1.0;
 
     ToneStage tone;

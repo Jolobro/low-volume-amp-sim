@@ -50,9 +50,6 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
         AmpChannel channel;
         channel.name = c["name"].toString();
         channel.vibrato = c["vibrato"];
-        const auto inactive = c["inactiveKnobs"];
-        for (size_t i = 0; i < numToneKnobs; ++i)
-            channel.knobActive[i] = ! (inactive.isArray() && inactive.getArray()->contains (juce::String (names[i]).toLowerCase()));
 
         const auto key = c["voice"].toString();
         if (! voiceKeys.contains (key)) // channels can share one
