@@ -4,13 +4,19 @@
 #include "AmpEngine.h"
 #include "SignalTap.h"
 
-// The plugin: picks an amp and runs it. Each amp has its own set of tone and cut
-// parameters, so switching amps never loses or misapplies a setting.
-class LowVolumeAmpSimProcessor final : public juce::AudioProcessor
+// The plugin: picks an amp and runs it.
+//
+// The host sees one set of controls, which always belong to the selected amp: their
+// names follow it ("Knob 2: Mid", "Knob 2: Hi-Mid"). Behind them, every amp keeps its
+// own settings, so switching amps never loses or misapplies one.
+class LowVolumeAmpSimProcessor final : public juce::AudioProcessor,
+                                       private juce::AudioProcessorParameter::Listener,
+                                       private juce::AsyncUpdater,
+                                       private juce::Timer
 {
 public:
     LowVolumeAmpSimProcessor();
-    ~LowVolumeAmpSimProcessor() override = default;
+    ~LowVolumeAmpSimProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -45,7 +51,7 @@ public:
 
     // For the EQ view: an amp's settings as they are now, and the rate in use.
     lvas::AmpSettings readSettings (size_t ampIndex) const noexcept;
-    int getSelectedAmp() const noexcept;
+    int getSelectedAmp() const noexcept { return selectedAmp.load(); }
     double getCurrentRate() const noexcept { return getSampleRate() > 0.0 ? getSampleRate() : 48000.0; }
 
     // Whether the window shows the EQ curve instead of the grille. Saved with the
@@ -65,15 +71,28 @@ public:
     float getArtifactsLevelDb() const noexcept { return meterLevelDb.load (std::memory_order_relaxed); }
     float getArtifactsGainDb() const noexcept  { return meterGainDb.load (std::memory_order_relaxed); }
 
-    // Parameter IDs of one amp's own controls.
-    struct AmpParamIds
+    // The controls that belong to the selected amp, one parameter each.
+    enum Slot
     {
-        std::array<juce::String, lvas::numToneKnobs> tone;
-        juce::String artifacts, volume, lowCutFreq, lowCutSlope, highCutFreq, highCutSlope;
-        // Only amps with several channels, or a vibrato channel, have these.
-        juce::String channel, vibratoMode, vibratoSpeed, vibratoDepth;
+        knob1, knob2, knob3, knob4, // treble, mid, bass and the amp's extra knob, if it has one
+        switch1, switch2,
+        artifacts, volume, lowCutFreq, lowCutSlope, highCutFreq, highCutSlope,
+        channel, speaker, vibratoMode, vibratoSpeed, vibratoDepth,
+        numSlots
     };
-    static AmpParamIds paramIds (const lvas::AmpModel&);
+    static const char* slotId (size_t slot) noexcept; // parameter ID
+
+    // How one amp uses them.
+    struct AmpControls
+    {
+        std::array<bool, numSlots> used {};
+        std::array<float, numSlots> defaults {}; // as recorded
+        std::array<juce::String, numSlots> names, savedIds; // name shown by the host, and ID in saved projects
+        std::array<size_t, lvas::numToneKnobs> toneSlots {}; // for each tone knob on the panel
+        std::vector<int> speakerChoices; // for each of the amp's speakers, its place in the Speakers parameter
+        int speakerFromChoice (int choice) const noexcept;
+    };
+    const AmpControls& getControls (size_t ampIndex) const noexcept { return controls[ampIndex]; }
 
     // Master volume in dB. The bottom of its range is silence.
     static constexpr float volumeOffDb = -60.0f, volumeMaxDb = 12.0f;
@@ -84,22 +103,43 @@ public:
     static juce::StringArray vibratoModeNames() { return { "Vibrato", "Tremolo", "Off", "Vib + Trem" }; } // as in VibratoMode
 
 private:
-    using RawParam = std::atomic<float>*;
-    struct AmpParams
-    {
-        std::array<RawParam, lvas::numToneKnobs> tone {};
-        RawParam artifacts = nullptr, volume = nullptr, lowCutFreq = nullptr, lowCutSlope = nullptr, highCutFreq = nullptr, highCutSlope = nullptr;
-        RawParam channel = nullptr, vibratoMode = nullptr, vibratoSpeed = nullptr, vibratoDepth = nullptr; // null if the amp has none
-    };
+    template <typename Base> struct SharedParameter;
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout (const std::vector<lvas::AmpModel>&);
-    void readAllSettings() noexcept; // parameters -> settings
+    static juce::StringArray allSpeakerNames (const std::vector<lvas::AmpModel>&);
+    static std::vector<AmpControls> createControls (const std::vector<lvas::AmpModel>&);
+    juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    void parameterValueChanged (int index, float value) override;
+    void parameterGestureChanged (int, bool) override {}
+    void handleAsyncUpdate() override { showSelectedAmp(); }
+    void timerCallback() override;
+
+    float getValue (size_t ampIndex, size_t slot) const noexcept;
+    void storeChanges() noexcept;  // moved controls -> the active amp's settings
+    void showSelectedAmp();        // the selected amp's settings -> controls, and their names
+    void readAllSettings() noexcept;
+
+    static float nothing() noexcept { return std::numeric_limits<float>::quiet_NaN(); }
+
+    // These come before the parameters, which ask for names and defaults.
     std::vector<lvas::AmpModel> amps;
+    std::vector<AmpControls> controls; // per amp
+    std::atomic<int> selectedAmp { 0 }; // as the Amp parameter says
+
+    // Every amp's settings: what the audio uses, and what's saved.
+    using Values = std::array<std::atomic<float>, numSlots>;
+    std::vector<Values> values;
+    // Controls moved since the last storeChanges(), or NaN. They wait there so that when
+    // the host changes the amp and a knob in the same block, in either order, the knob's
+    // value goes to the new amp.
+    Values moved;
+    std::atomic<int> activeAmp { 0 }; // the amp that moved controls belong to
+    int shownAmp = 0;                 // the amp the parameters show (message thread)
+
     juce::AudioProcessorValueTreeState state;
-    RawParam ampParam = nullptr;
-    RawParam sensitivityParam = nullptr;
-    std::vector<AmpParams> params;           // per amp
+    std::atomic<float>* sensitivityParam = nullptr;
+    int ampParamIndex = -1;
+    std::vector<int> slotOfParam; // by parameter index; -1 if shared by every amp
     std::vector<lvas::AmpSettings> settings; // per amp
 
     lvas::AmpSelector selector;

@@ -2,6 +2,15 @@
 
 namespace lvas
 {
+double rollOffAmount (double hz, int slope, double recordedHz) noexcept
+{
+    if (slope <= 0)
+        return 0.0;
+    if (hz <= recordedHz || recordedHz >= highCutMaxHz)
+        return 1.0;
+    return juce::jlimit (0.0, 1.0, std::log (highCutMaxHz / hz) / std::log (highCutMaxHz / recordedHz));
+}
+
 std::vector<Biquad> designEqCurve (const AmpModel& amp, const AmpSettings& s, double fs)
 {
     const auto& channel = amp.channels[(size_t) s.channel];
@@ -10,12 +19,23 @@ std::vector<Biquad> designEqCurve (const AmpModel& amp, const AmpSettings& s, do
     auto all = tone.getSections();
 
     auto add = [&all] (const std::vector<Biquad>& more) { all.insert (all.end(), more.begin(), more.end()); };
+    if (s.bright && hasBrightSwitch (amp.toneCircuit))
+        add ({ matchSection (brightSection (amp.toneCircuit), fs) });
+    if (s.contour && hasContourSwitch (amp.toneCircuit))
+        add ({ matchSection (contourSection (amp.toneCircuit), fs) });
     if (channel.vibrato)
         add ({ VibratoStage::designHighPass (fs) });
-    add (designVoice (withoutCuts (amp.voiceOf (s.channel)), fs));
-
     const auto* lc = findCut (amp.mainVoice(), BandType::lowCut);
     const auto* hc = findCut (amp.mainVoice(), BandType::highCut);
+    const auto voice = withoutCuts (amp.voiceOf (s.channel));
+    add (designVoice (withoutRollOff (voice), fs));
+    add (designVoice (rollOffOf (voice, rollOffAmount (s.highCutHz, s.highCutSlope, hc != nullptr ? hc->freqHz : highCutMaxHz)), fs));
+    const auto& speaker = amp.speakers[(size_t) s.speaker].change;
+    add (designVoice (speaker, fs));
+    Biquad speakerLevel;
+    speakerLevel.b0 = juce::Decibels::decibelsToGain (speaker.outputGainDb);
+    add ({ speakerLevel });
+
     add (designCut (BandType::lowCut, s.lowCutHz, s.lowCutSlope, lc != nullptr ? lc->q : 1.0, fs));
     add (designCut (BandType::highCut, s.highCutHz, s.highCutSlope, hc != nullptr ? hc->q : 1.0, fs));
     return all;
@@ -30,6 +50,112 @@ AmpSettings defaultSettings (const AmpModel& amp)
     return s;
 }
 
+// ---- CurveBank ---------------------------------------------------------------------
+
+void AmpEngine::CurveBank::prepare (const std::vector<Voice>& choices, double fs, int numChannels, size_t selected, double rollOffNow)
+{
+    sampleRate = fs;
+    rollOff.reset (fs, 0.05);
+    curves.clear();
+    for (const auto& choice : choices)
+    {
+        Curve curve;
+        curve.chains.assign ((size_t) numChannels, {});
+        for (auto& c : curve.chains)
+            c.setSections (designVoice (withoutRollOff (choice), fs), juce::Decibels::decibelsToGain (choice.outputGainDb));
+        curve.voice = choice;
+        if (! rollOffOf (choice, 1.0).bands.empty())
+            curve.rollOffs.assign ((size_t) numChannels, {});
+        curve.mix.reset (fs, 0.03);
+        curves.push_back (std::move (curve));
+    }
+    restart (selected, rollOffNow);
+}
+
+void AmpEngine::CurveBank::restart (size_t selected, double rollOffNow)
+{
+    rollOff.setCurrentAndTargetValue (rollOffNow);
+    untilUpdate = 0;
+    for (size_t i = 0; i < curves.size(); ++i)
+    {
+        wake (curves[i]);
+        curves[i].mix.setCurrentAndTargetValue (selected == i ? 1.0 : 0.0);
+        curves[i].idle = selected != i;
+    }
+}
+
+void AmpEngine::CurveBank::wake (Curve& curve) noexcept
+{
+    for (auto& c : curve.chains)
+        c.reset();
+    if (curve.rollOffs.empty())
+        return;
+    // A few small allocations, accepted for a rare, deliberate edit as in CutFilter.
+    const auto sections = designVoice (rollOffOf (curve.voice, rollOff.getCurrentValue()), sampleRate);
+    for (auto& c : curve.rollOffs)
+        c.setSections (sections, 1.0);
+}
+
+// Glides the bells towards the knob in small steps, as CutFilter does with its own.
+void AmpEngine::CurveBank::moveRollOff() noexcept
+{
+    if (untilUpdate > 0)
+    {
+        --untilUpdate;
+        return;
+    }
+    if (! rollOff.isSmoothing())
+        return;
+    const double amount = rollOff.skip (CutFilter::updateInterval);
+    untilUpdate = CutFilter::updateInterval - 1;
+    for (auto& curve : curves)
+    {
+        if (curve.idle || curve.rollOffs.empty())
+            continue; // wake() brings an idle one up to date
+        const auto sections = designVoice (rollOffOf (curve.voice, amount), sampleRate);
+        for (auto& c : curve.rollOffs)
+            c.rampTo (sections, CutFilter::updateInterval);
+    }
+}
+
+void AmpEngine::CurveBank::select (size_t selected) noexcept
+{
+    for (size_t i = 0; i < curves.size(); ++i)
+    {
+        if (selected == i && curves[i].idle)
+        {
+            // It starts from silence, and has settled by the time it's heard: the fade begins slowly.
+            wake (curves[i]);
+            curves[i].idle = false;
+        }
+        curves[i].mix.setTargetValue (selected == i ? 1.0 : 0.0);
+    }
+}
+
+void AmpEngine::CurveBank::processFrame (std::array<double, 2>& frame, int numChannels) noexcept
+{
+    moveRollOff();
+    std::array<double, 2> out {};
+    for (auto& curve : curves)
+    {
+        if (curve.idle)
+            continue;
+        const double mix = softFade (curve.mix.getNextValue());
+        for (size_t ch = 0; ch < (size_t) numChannels; ++ch)
+        {
+            double y = curve.chains[ch].processSample (frame[ch]);
+            if (! curve.rollOffs.empty())
+                y = curve.rollOffs[ch].processSample (y);
+            out[ch] += mix * y;
+        }
+        if (! curve.mix.isSmoothing() && juce::exactlyEqual (curve.mix.getTargetValue(), 0.0))
+            curve.idle = true; // faded out
+    }
+    frame = out;
+}
+
+// ---- AmpEngine ---------------------------------------------------------------------
+
 void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const AmpSettings& s)
 {
     sampleRate = fs;
@@ -39,24 +165,27 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
 
     vibrato.prepare (fs, numChannels, inputs[(size_t) s.channel].vibrato, s.vibrato);
     tone.prepare (fs, numChannels, amp.toneCircuit, amp.toneReference, s.tone);
+    brightSwitch = hasBrightSwitch (amp.toneCircuit);
+    bright.prepare (fs, numChannels, brightSection (amp.toneCircuit), brightSwitch && s.bright);
+    contourSwitch = hasContourSwitch (amp.toneCircuit);
+    contour.prepare (fs, numChannels, contourSection (amp.toneCircuit), contourSwitch && s.contour);
     artifacts.prepare (fs, numChannels, amp.artifacts, s.artifacts, s.sensitivityDb);
-
-    // The voices' own cuts are replaced by the adjustable Low Cut / High Cut.
-    voices.clear();
-    for (size_t v = 0; v < amp.voices.size(); ++v)
-    {
-        const auto sections = designVoice (withoutCuts (amp.voices[v]), fs);
-        RunningVoice running;
-        running.chains.assign ((size_t) numChannels, {});
-        for (auto& c : running.chains)
-            c.setSections (sections, juce::Decibels::decibelsToGain (amp.voices[v].outputGainDb));
-        running.mix.reset (fs, 0.03);
-        running.mix.setCurrentAndTargetValue (inputs[(size_t) s.channel].voice == v ? 1.0 : 0.0);
-        voices.push_back (std::move (running));
-    }
 
     const auto* lc = findCut (amp.mainVoice(), BandType::lowCut);
     const auto* hc = findCut (amp.mainVoice(), BandType::highCut);
+    recordedHighCutHz = hc != nullptr ? hc->freqHz : highCutMaxHz;
+
+    // The voices' own cuts are replaced by the adjustable Low Cut / High Cut.
+    std::vector<Voice> curves;
+    for (const auto& v : amp.voices)
+        curves.push_back (withoutCuts (v));
+    voices.prepare (curves, fs, numChannels, inputs[(size_t) s.channel].voice, rollOffAmount (s.highCutHz, s.highCutSlope, recordedHighCutHz));
+
+    curves.clear();
+    for (const auto& speaker : amp.speakers)
+        curves.push_back (speaker.change);
+    speakers.prepare (curves, fs, numChannels, (size_t) s.speaker);
+
     volumeCoeff = 1.0 - std::exp (-1.0 / (0.01 * fs));
     volume = volumeA = s.volume;
     lowCutQ = lc != nullptr ? lc->q : 1.0;
@@ -76,13 +205,11 @@ void AmpEngine::restart (const AmpSettings& s)
     // cuts makes a few small allocations: accepted for a rare, deliberate edit.
     vibrato.jumpTo (inputs[(size_t) s.channel].vibrato, s.vibrato);
     tone.jumpTo (s.tone);
+    bright.jumpTo (brightSwitch && s.bright);
+    contour.jumpTo (contourSwitch && s.contour);
     artifacts.jumpTo (s.artifacts, s.sensitivityDb);
-    for (size_t v = 0; v < voices.size(); ++v)
-    {
-        for (auto& c : voices[v].chains)
-            c.reset();
-        voices[v].mix.setCurrentAndTargetValue (inputs[(size_t) s.channel].voice == v ? 1.0 : 0.0);
-    }
+    voices.restart (inputs[(size_t) s.channel].voice, rollOffAmount (s.highCutHz, s.highCutSlope, recordedHighCutHz));
+    speakers.restart ((size_t) s.speaker);
     volume = volumeA = s.volume;
     prepareCuts (s);
 }
@@ -97,23 +224,24 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
 
     tone.setTarget (s.tone);
     tone.process (channels, numChannels, numSamples);
+    bright.process (channels, numChannels, numSamples, brightSwitch && s.bright);
+    contour.process (channels, numChannels, numSamples, contourSwitch && s.contour);
 
     artifacts.setTarget (s.artifacts, s.sensitivityDb);
     artifacts.process (channels, numChannels, numSamples);
 
-    for (size_t v = 0; v < voices.size(); ++v)
-        voices[v].mix.setTargetValue (input.voice == v ? 1.0 : 0.0);
+    voices.setRollOff (rollOffAmount (s.highCutHz, s.highCutSlope, recordedHighCutHz));
+    voices.select (input.voice);
+    speakers.select ((size_t) s.speaker);
     for (int i = 0; i < numSamples; ++i)
     {
-        std::array<double, 2> out {};
-        for (auto& voice : voices)
-        {
-            const double mix = softFade (voice.mix.getNextValue());
-            for (int ch = 0; ch < numChannels; ++ch)
-                out[(size_t) ch] += mix * voice.chains[(size_t) ch].processSample (channels[ch][i]);
-        }
+        std::array<double, 2> frame {};
         for (int ch = 0; ch < numChannels; ++ch)
-            channels[ch][i] = (float) out[(size_t) ch];
+            frame[(size_t) ch] = channels[ch][i];
+        voices.processFrame (frame, numChannels);
+        speakers.processFrame (frame, numChannels);
+        for (int ch = 0; ch < numChannels; ++ch)
+            channels[ch][i] = (float) frame[(size_t) ch];
     }
 
     lowCut.setTarget (s.lowCutHz, s.lowCutSlope);

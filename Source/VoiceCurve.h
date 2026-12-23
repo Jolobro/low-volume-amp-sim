@@ -26,6 +26,7 @@ struct Band
     // Cuts: 6, 12, 18 ... 96. Bells: 0 is a standard (RBJ) bell; 12, 24, 36 ...
     // is a Pro-Q 4 bell of that slope, flat-topped above 12.
     int slopeDbPerOct = 12;
+    bool rollOff = false; // bells only: part of the treble roll-off, which High Cut opens
 };
 
 struct Voice
@@ -41,6 +42,11 @@ juce::Result parseVoice (const juce::var& json, Voice& out);
 // Low Cut / High Cut controls), and the voice's own cut of a given type.
 Voice withoutCuts (const Voice&);
 const Band* findCut (const Voice&, BandType type);
+
+// A voice's bells marked as treble roll-off, with this much of their gain (0 to 1),
+// and the voice without them.
+Voice rollOffOf (const Voice&, double amount);
+Voice withoutRollOff (const Voice&);
 juce::var bandsToVar (const std::vector<Band>&);
 
 // ---- Analog prototype -------------------------------------------------------

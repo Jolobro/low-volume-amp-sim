@@ -18,14 +18,14 @@ private:
     // A knob. Its value pops up while it's touched; double-click resets it.
     struct Knob final : public juce::Slider
     {
-        Knob (const juce::String& name, APVTS&, const juce::String& paramId, juce::Component& popupParent, int x, int y, int radius);
+        Knob (const juce::String& name, APVTS&, const juce::String& paramId, float defaultValue, juce::Component& popupParent, int x, int y, int radius);
         APVTS::SliderAttachment attachment;
     };
 
     // A small knob with its value printed beside it. Click the value to type one.
     struct SmallKnob final : public juce::Component
     {
-        SmallKnob (const juce::String& name, APVTS&, const juce::String& paramId, juce::Component& popupParent, int x);
+        SmallKnob (const juce::String& name, APVTS&, const juce::String& paramId, float defaultValue, juce::Component& popupParent, int x);
         void lookAndFeelChanged() override;
 
         Knob knob;
@@ -39,10 +39,18 @@ private:
         std::unique_ptr<APVTS::ComboBoxAttachment> attachment;
     };
 
-    // One amp's own controls. Only the selected amp's panel is visible.
+    // The amp's speakers, in its own order: the parameter lists every amp's.
+    struct SpeakerMenu final : public juce::ComboBox
+    {
+        SpeakerMenu (const lvas::AmpModel&, const LowVolumeAmpSimProcessor::AmpControls&, APVTS&);
+        juce::ParameterAttachment attachment;
+    };
+
+    // One amp's own controls. Only the selected amp's panel is visible: the parameters
+    // are shared, and show that amp's settings.
     struct AmpPanel final : public juce::Component
     {
-        AmpPanel (const lvas::AmpModel&, APVTS&, juce::Component& popupParent);
+        AmpPanel (const lvas::AmpModel&, const LowVolumeAmpSimProcessor::AmpControls&, APVTS&, juce::Component& popupParent);
         template <typename Control, typename... Args>
         Control& add (Args&&...);
         void showChannel (int);
@@ -52,10 +60,13 @@ private:
         std::vector<juce::Component*> vibratoControls;
         std::vector<InputJack*> jacks; // in channel order
         std::unique_ptr<juce::ParameterAttachment> channelAttachment;
+        std::unique_ptr<APVTS::ButtonAttachment> brightAttachment, contourAttachment; // null without the switch
+        std::unique_ptr<SpeakerMenu> speakerMenu; // null without a choice. It's on the grille, so the editor shows it.
     };
 
     void showSelectedAmp();
     void showEq (bool);
+    void placeBadges();
     void updateEqCurve();
     void timerCallback() override;
 

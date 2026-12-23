@@ -102,13 +102,12 @@ juce::Path EqView::pathOf (const Curve& c) const
 
 void EqView::update (const lvas::AmpModel& amp, const lvas::AmpSettings& s, double fs)
 {
-    const std::vector<double> now { (double) s.channel, s.tone[0], s.tone[1], s.tone[2], s.lowCutHz, (double) s.lowCutSlope,
+    const std::vector<double> now { (double) s.channel, (double) s.speaker, s.bright ? 1.0 : 0.0, s.contour ? 1.0 : 0.0, s.tone[0], s.tone[1], s.tone[2], s.tone[3], s.lowCutHz, (double) s.lowCutSlope,
                                     s.highCutHz, (double) s.highCutSlope, fs };
     if (amp.id != ampId || now != inputs)
     {
         ampId = amp.id;
         inputs = now;
-        channelName = amp.channels[(size_t) s.channel].name;
         curve = computeCurve (lvas::designEqCurve (amp, s, fs), fs);
 
         auto asRecorded = lvas::defaultSettings (amp);
@@ -256,7 +255,7 @@ void EqView::paint (juce::Graphics& g)
     }
 
     // Header: what the lines are, or the value under the mouse.
-    const auto header = juce::Rectangle<float> (245.0f, 9.0f, 480.0f, 30.0f);
+    const auto header = juce::Rectangle<float> (448.0f, 9.0f, 286.0f, 30.0f); // between the menus
     g.setFont (look->valueFont());
     g.setColour (ink);
     if (mouseX >= 0.0f)
@@ -274,11 +273,7 @@ void EqView::paint (juce::Graphics& g)
                     header, juce::Justification::centredLeft, false);
         return;
     }
-    g.setColour (line);
-    g.fillRect (header.getX(), header.getCentreY() - 1.0f, 22.0f, 2.2f);
-    g.setColour (ink);
-    g.drawText (channelName.isEmpty() ? juce::String ("EQ") : channelName + " EQ", header.withTrimmedLeft (30.0f), juce::Justification::centredLeft, false);
-    for (auto [x, colour, text] : { std::tuple { 137.0f, ink.withAlpha (0.4f), "Input" }, std::tuple { 217.0f, line.withAlpha (0.6f), "Output" } })
+    for (auto [x, colour, text] : { std::tuple { 8.0f, ink.withAlpha (0.4f), "Input" }, std::tuple { 70.0f, line.withAlpha (0.6f), "Output" } })
     {
         g.setColour (colour);
         g.fillRect (header.getX() + x, header.getCentreY() - 5.0f, 12.0f, 10.0f);
@@ -289,8 +284,8 @@ void EqView::paint (juce::Graphics& g)
     {
         g.setColour (ink.withAlpha (0.55f));
         for (int d = 0; d < 3; ++d)
-            g.fillRect (header.getX() + 310.0f + (float) d * 9.0f, header.getCentreY() - 0.7f, 5.0f, 1.4f);
+            g.fillRect (header.getX() + 141.0f + (float) d * 9.0f, header.getCentreY() - 0.7f, 5.0f, 1.4f);
         g.setColour (ink.withAlpha (0.75f));
-        g.drawText ("As recorded", header.withTrimmedLeft (342.0f), juce::Justification::centredLeft, false);
+        g.drawText ("As recorded", header.withTrimmedLeft (172.0f), juce::Justification::centredLeft, false);
     }
 }

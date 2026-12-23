@@ -112,6 +112,10 @@ juce::Result parseVoice (const juce::var& json, Voice& out)
         band.gainDb = b.getProperty ("gain", 0.0);
         band.slopeDbPerOct = b.getProperty ("slope", band.type == BandType::bell ? 0 : 12);
 
+        band.rollOff = b.getProperty ("rollOff", false);
+        if (band.rollOff && band.type != BandType::bell)
+            return juce::Result::fail ("only a bell can be marked rollOff");
+
         if (band.freqHz <= 0 || band.q <= 0)
             return juce::Result::fail ("band with invalid frequency or Q");
         if (band.type != BandType::bell && (band.slopeDbPerOct % 6 != 0 || band.slopeDbPerOct < 6 || band.slopeDbPerOct > 96))
@@ -131,6 +135,28 @@ Voice withoutCuts (const Voice& v)
     out.bands.clear();
     for (const auto& b : v.bands)
         if (b.type == BandType::bell)
+            out.bands.push_back (b);
+    return out;
+}
+
+Voice rollOffOf (const Voice& v, double amount)
+{
+    Voice out;
+    for (auto b : v.bands)
+        if (b.rollOff)
+        {
+            b.gainDb *= amount;
+            out.bands.push_back (b);
+        }
+    return out;
+}
+
+Voice withoutRollOff (const Voice& v)
+{
+    Voice out = v;
+    out.bands.clear();
+    for (const auto& b : v.bands)
+        if (! b.rollOff)
             out.bands.push_back (b);
     return out;
 }
@@ -156,6 +182,8 @@ juce::var bandsToVar (const std::vector<Band>& bands)
             o->setProperty ("gain", juce::roundToInt (b.gainDb * 1.0e5) / 1.0e5);
         if (b.type != BandType::bell || b.slopeDbPerOct > 0)
             o->setProperty ("slope", b.slopeDbPerOct);
+        if (b.rollOff)
+            o->setProperty ("rollOff", true);
         arr.add (juce::var (o));
     }
     return arr;

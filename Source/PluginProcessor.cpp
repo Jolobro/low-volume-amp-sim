@@ -16,37 +16,105 @@ int slopeFromIndex (float index) noexcept
     const auto& choices = LowVolumeAmpSimProcessor::slopeChoices;
     return choices[(size_t) juce::jlimit (0, (int) choices.size() - 1, juce::roundToInt (index))];
 }
+// Set while this thread moves the parameters to show an amp's settings, which mustn't
+// count as someone turning the knobs.
+thread_local bool showingSettings = false;
+
+struct SlotInfo
+{
+    const char* id;   // the AC30's IDs from when each amp had its own, so its automation still works
+    int versionHint;  // when it was added (see createLayout)
+    const char* name; // when the selected amp doesn't have it, or if the name never changes
+};
+
+constexpr std::array<SlotInfo, LowVolumeAmpSimProcessor::numSlots> slots { {
+    { "treble", 2, "Knob 1: Treble" },
+    { "mid", 17, "Knob 2: Mid" },
+    { "bass", 2, "Knob 3: Bass" },
+    { "cut", 2, "Knob 4" },
+    { "bright", 17, "Switch 1: Bright" },
+    { "contour", 17, "Switch 2: Contour" },
+    { "artifacts", 4, "Artifacts" },
+    { "volume", 5, "Master" },
+    { "lowCutFreq", 1, "Low Cut" },
+    { "lowCutSlope", 1, "Low Cut Slope" },
+    { "highCutFreq", 1, "High Cut" },
+    { "highCutSlope", 1, "High Cut Slope" },
+    { "channel", 6, "Channel" },
+    { "speaker", 7, "Speakers" },
+    { "vibratoMode", 6, "Vibrato Effect" },
+    { "vibratoSpeed", 6, "Vibrato Speed" },
+    { "vibratoDepth", 6, "Vibrato Depth" },
+} };
+
+// Which knob a tone control is, so that Knob 3 is Bass on every amp.
+size_t slotForTone (const juce::String& name)
+{
+    using P = LowVolumeAmpSimProcessor;
+    return name == "Treble" ? P::knob1
+         : name == "Mid" || name == "Middle" || name == "Hi-Mid" ? P::knob2
+         : name == "Bass" ? P::knob3
+         : P::knob4; // Presence, Cut, Lo-Mid
+}
 } // namespace
+
+// A parameter whose name and default are the selected amp's.
+template <typename Base>
+struct LowVolumeAmpSimProcessor::SharedParameter final : public Base
+{
+    template <typename... Args>
+    SharedParameter (const LowVolumeAmpSimProcessor& p, size_t s, Args&&... args)
+        : Base (juce::ParameterID { slots[s].id, slots[s].versionHint }, slots[s].name, std::forward<Args> (args)...), processor (p), slot (s) {}
+
+    juce::String getName (int maxLength) const override { return own().names[slot].substring (0, maxLength); }
+    float getDefaultValue() const override { return this->convertTo0to1 (own().defaults[slot]); }
+    const AmpControls& own() const { return processor.controls[(size_t) processor.getSelectedAmp()]; }
+
+    const LowVolumeAmpSimProcessor& processor;
+    const size_t slot;
+};
+
+const char* LowVolumeAmpSimProcessor::slotId (size_t slot) noexcept { return slots[slot].id; }
+
+int LowVolumeAmpSimProcessor::AmpControls::speakerFromChoice (int choice) const noexcept
+{
+    const auto it = std::find (speakerChoices.begin(), speakerChoices.end(), choice);
+    return it != speakerChoices.end() ? (int) (it - speakerChoices.begin()) : 0;
+}
 
 LowVolumeAmpSimProcessor::LowVolumeAmpSimProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::mono(), true)
                           .withOutput ("Output", juce::AudioChannelSet::mono(), true)),
       amps (lvas::loadBuiltInAmps()),
-      state (*this, nullptr, "LowVolumeAmpSim", createLayout (amps)),
+      controls (createControls (amps)),
+      values (amps.size()),
+      state (*this, nullptr, "LowVolumeAmpSim", createLayout()),
       settings (amps.size())
 {
     jassert (! amps.empty());
-    ampParam = state.getRawParameterValue (ampParamId);
+    for (size_t i = 0; i < amps.size(); ++i)
+        for (size_t s = 0; s < numSlots; ++s)
+            values[i][s] = controls[i].defaults[s];
+    for (auto& m : moved)
+        m = nothing();
+
     sensitivityParam = state.getRawParameterValue (sensitivityId);
-    for (const auto& amp : amps)
-    {
-        const auto ids = paramIds (amp);
-        AmpParams p;
-        for (size_t i = 0; i < lvas::numToneKnobs; ++i)
-            p.tone[i] = state.getRawParameterValue (ids.tone[i]);
-        p.volume = state.getRawParameterValue (ids.volume);
-        p.artifacts = state.getRawParameterValue (ids.artifacts);
-        p.lowCutFreq = state.getRawParameterValue (ids.lowCutFreq);
-        p.lowCutSlope = state.getRawParameterValue (ids.lowCutSlope);
-        p.highCutFreq = state.getRawParameterValue (ids.highCutFreq);
-        p.highCutSlope = state.getRawParameterValue (ids.highCutSlope);
-        p.channel = state.getRawParameterValue (ids.channel); // null for parameters that don't exist
-        p.vibratoMode = state.getRawParameterValue (ids.vibratoMode);
-        p.vibratoSpeed = state.getRawParameterValue (ids.vibratoSpeed);
-        p.vibratoDepth = state.getRawParameterValue (ids.vibratoDepth);
-        params.push_back (p);
-    }
+    ampParamIndex = state.getParameter (ampParamId)->getParameterIndex();
+    slotOfParam.assign ((size_t) getParameters().size(), -1);
+    for (size_t s = 0; s < numSlots; ++s)
+        slotOfParam[(size_t) state.getParameter (slotId (s))->getParameterIndex()] = (int) s;
+    for (auto* p : getParameters())
+        p->addListener (this);
+    startTimerHz (30);
+}
+
+LowVolumeAmpSimProcessor::~LowVolumeAmpSimProcessor()
+{
+    stopTimer();
+    cancelPendingUpdate();
+    for (auto* p : getParameters())
+        p->removeListener (this);
 }
 
 juce::StringArray LowVolumeAmpSimProcessor::slopeNames()
@@ -57,30 +125,86 @@ juce::StringArray LowVolumeAmpSimProcessor::slopeNames()
     return names;
 }
 
-LowVolumeAmpSimProcessor::AmpParamIds LowVolumeAmpSimProcessor::paramIds (const lvas::AmpModel& amp)
+juce::StringArray LowVolumeAmpSimProcessor::allSpeakerNames (const std::vector<lvas::AmpModel>& amps)
 {
-    // The AC30 came first, so its IDs have no prefix: changing them would lose
-    // the settings in saved projects.
-    auto id = [&] (const juce::String& name) { return amp.id == "ac30" ? name : amp.id + "_" + name; };
-
-    AmpParamIds ids;
-    const auto names = lvas::toneKnobNames (amp.toneCircuit);
-    for (size_t i = 0; i < lvas::numToneKnobs; ++i)
-        ids.tone[i] = id (juce::String (names[i]).toLowerCase());
-    ids.artifacts = id ("artifacts");
-    ids.volume = id ("volume");
-    ids.lowCutFreq = id ("lowCutFreq");
-    ids.lowCutSlope = id ("lowCutSlope");
-    ids.highCutFreq = id ("highCutFreq");
-    ids.highCutSlope = id ("highCutSlope");
-    ids.channel = id ("channel");
-    ids.vibratoMode = id ("vibratoMode");
-    ids.vibratoSpeed = id ("vibratoSpeed");
-    ids.vibratoDepth = id ("vibratoDepth");
-    return ids;
+    // In the first amp's order, then any that only others have. Never reorder them once
+    // released: automation refers to them by position.
+    juce::StringArray names;
+    for (const auto& amp : amps)
+        for (const auto& s : amp.speakers)
+            names.addIfNotAlreadyThere (s.name);
+    return names;
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::createLayout (const std::vector<lvas::AmpModel>& amps)
+std::vector<LowVolumeAmpSimProcessor::AmpControls> LowVolumeAmpSimProcessor::createControls (const std::vector<lvas::AmpModel>& amps)
+{
+    const auto speakerNames = allSpeakerNames (amps);
+    std::vector<AmpControls> result;
+    for (const auto& amp : amps)
+    {
+        AmpControls c;
+        // Projects are saved with an ID per amp and control. The AC30 came first, so its
+        // IDs have no prefix: changing them would lose the settings in saved projects.
+        auto use = [&] (size_t slot, float defaultValue, juce::String savedId = {})
+        {
+            c.used[slot] = true;
+            c.defaults[slot] = defaultValue;
+            if (savedId.isEmpty())
+                savedId = slots[slot].id;
+            c.savedIds[slot] = amp.id == "ac30" ? savedId : amp.id + "_" + savedId;
+            c.names[slot] = slots[slot].name;
+        };
+
+        const auto knobNames = lvas::toneKnobNames (amp.toneCircuit);
+        for (size_t i = 0; i < lvas::toneKnobCount (amp.toneCircuit); ++i)
+        {
+            const juce::String name (knobNames[i]);
+            const auto slot = c.toneSlots[i] = slotForTone (name);
+            jassert (! c.used[slot]); // two of the amp's knobs would share a parameter
+            use (slot, (float) (amp.toneReference[i] * 10.0), name.toLowerCase());
+            c.names[slot] = "Knob " + juce::String (slot + 1) + ": " + name;
+        }
+        if (lvas::hasBrightSwitch (amp.toneCircuit))
+        {
+            use (switch1, 0.0f);
+            c.names[switch1] = juce::String ("Switch 1: ") + lvas::brightSwitchName (amp.toneCircuit);
+        }
+        if (lvas::hasContourSwitch (amp.toneCircuit))
+            use (switch2, 0.0f);
+
+        // Defaults are the main voice's own cuts and the tone reference, so a
+        // fresh instance reproduces that curve exactly.
+        const auto* lc = lvas::findCut (amp.mainVoice(), lvas::BandType::lowCut);
+        const auto* hc = lvas::findCut (amp.mainVoice(), lvas::BandType::highCut);
+        use (lowCutFreq, lc != nullptr ? (float) lc->freqHz : 80.0f);
+        use (lowCutSlope, lc != nullptr ? (float) slopeIndex (lc->slopeDbPerOct) : 0.0f);
+        use (highCutFreq, hc != nullptr ? (float) hc->freqHz : 12000.0f);
+        use (highCutSlope, hc != nullptr ? (float) slopeIndex (hc->slopeDbPerOct) : 0.0f);
+        use (artifacts, 0.0f); // off: the stage leaves the audio untouched
+        use (volume, 0.0f);
+
+        if (amp.channels.size() > 1)
+            use (channel, 0.0f);
+        for (const auto& s : amp.speakers)
+            c.speakerChoices.push_back (speakerNames.indexOf (s.name));
+        if (amp.speakers.size() > 1)
+            use (speaker, (float) c.speakerChoices[0]);
+        if (amp.hasVibrato())
+        {
+            use (vibratoMode, 0.0f);
+            use (vibratoSpeed, 6.0f);
+            use (vibratoDepth, 7.0f);
+        }
+
+        for (size_t s = 0; s < numSlots; ++s)
+            if (! c.used[s])
+                c.names[s] = juce::String (slots[s].name) + " (not used)";
+        result.push_back (std::move (c));
+    }
+    return result;
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::createLayout()
 {
     auto hzRange = [] (float lo, float hi, float centre)
     {
@@ -112,112 +236,180 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
     for (const auto& amp : amps)
         ampNames.add (amp.name);
 
-    // Version hints mark when a parameter was added (1 cuts, 2 AC30 tone, 3 amp
-    // choice and Deluxe 85, 4 Artifacts,
-    // 5 Master, 6 channels and vibrato), so hosts keep earlier ones in order.
-    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ampParamId, 3 }, "Amp", ampNames, 0));
+    // Version hints mark when a parameter was added (1 cuts, 2 AC30 tone, 3 amp choice,
+    // 4 Artifacts, 5 Master, 6 channels and vibrato, 7 speakers, 17 one set of controls for
+    // every amp, replacing the other amps' own), so hosts keep earlier ones in order.
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ampParamId, 3 }, "Amp", ampNames, 0,
+                                                              juce::AudioParameterChoiceAttributes().withMeta (true))); // it moves the others
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { sensitivityId, 4 }, "Sensitivity",
                                                              juce::NormalisableRange<float> (-24.0f, 24.0f), 0.0f,
                                                              juce::AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction (
                                                                  [] (float v, int) { return (v > 0.04f ? "+" : "") + juce::String (v, 1) + " dB"; })));
 
-    for (const auto& amp : amps)
+    const auto& first = controls.front();
+    auto addFloat = [&] (size_t slot, juce::NormalisableRange<float> range, const juce::AudioParameterFloatAttributes& attrs)
     {
-        const auto ids = paramIds (amp);
-        const auto prefix = amp.name + " ";
-        const bool first = amp.id == "ac30";
-        const int cutHint = first ? 1 : 3, toneHint = first ? 2 : 3;
+        layout.add (std::make_unique<SharedParameter<juce::AudioParameterFloat>> (*this, slot, range, first.defaults[slot], attrs));
+    };
+    auto addChoice = [&] (size_t slot, const juce::StringArray& names)
+    {
+        layout.add (std::make_unique<SharedParameter<juce::AudioParameterChoice>> (*this, slot, names, (int) first.defaults[slot]));
+    };
 
-        // Defaults are the main voice's own cuts and the tone reference, so a
-        // fresh instance reproduces that curve exactly.
-        const auto* lc = lvas::findCut (amp.mainVoice(), lvas::BandType::lowCut);
-        const auto* hc = lvas::findCut (amp.mainVoice(), lvas::BandType::highCut);
+    const juce::NormalisableRange<float> knobRange (0.0f, 10.0f);
+    for (auto slot : { knob1, knob2, knob3, knob4 })
+        addFloat (slot, knobRange, knobAttrs);
+    for (auto slot : { switch1, switch2 })
+        layout.add (std::make_unique<SharedParameter<juce::AudioParameterBool>> (*this, slot, false));
+    addFloat (artifacts, knobRange, knobAttrs);
+    addFloat (volume, volumeRange, volumeAttrs); // 0 dB sits at the middle of the knob
+    addFloat (lowCutFreq, hzRange (20.0f, 600.0f, 120.0f), hzAttrs);
+    addChoice (lowCutSlope, slopeNames());
+    addFloat (highCutFreq, hzRange (1000.0f, (float) lvas::highCutMaxHz, 6000.0f), hzAttrs);
+    addChoice (highCutSlope, slopeNames());
 
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.lowCutFreq, cutHint }, prefix + "Low Cut",
-                                                                 hzRange (20.0f, 600.0f, 120.0f),
-                                                                 lc != nullptr ? (float) lc->freqHz : 80.0f, hzAttrs));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ids.lowCutSlope, cutHint }, prefix + "Low Cut Slope",
-                                                                  slopeNames(), lc != nullptr ? slopeIndex (lc->slopeDbPerOct) : 0));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.highCutFreq, cutHint }, prefix + "High Cut",
-                                                                 hzRange (1000.0f, 20000.0f, 6000.0f),
-                                                                 hc != nullptr ? (float) hc->freqHz : 12000.0f, hzAttrs));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ids.highCutSlope, cutHint }, prefix + "High Cut Slope",
-                                                                  slopeNames(), hc != nullptr ? slopeIndex (hc->slopeDbPerOct) : 0));
+    // Numbered, because hosts read a menu's items only once, whatever the amp.
+    size_t mostChannels = 2;
+    for (const auto& amp : amps)
+        mostChannels = juce::jmax (mostChannels, amp.channels.size());
+    juce::StringArray channelNames;
+    for (size_t i = 0; i < mostChannels; ++i)
+        channelNames.add ("Channel " + juce::String (i + 1));
+    addChoice (channel, channelNames);
+    addChoice (speaker, allSpeakerNames (amps));
 
-        const auto knobNames = lvas::toneKnobNames (amp.toneCircuit);
-        for (size_t i = 0; i < lvas::numToneKnobs; ++i)
-            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.tone[i], toneHint }, prefix + knobNames[i],
-                                                                     juce::NormalisableRange<float> (0.0f, 10.0f),
-                                                                     (float) (amp.toneReference[i] * 10.0), knobAttrs));
-
-        // Off by default: at 0 the stage leaves the audio untouched.
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.artifacts, 4 }, prefix + "Artifacts",
-                                                                 juce::NormalisableRange<float> (0.0f, 10.0f), 0.0f, knobAttrs));
-
-        // 0 dB sits at the middle of the knob. Per amp, so amps can be balanced.
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.volume, 5 }, prefix + "Master",
-                                                                 volumeRange, 0.0f, volumeAttrs));
-
-        if (amp.channels.size() > 1)
-        {
-            juce::StringArray names;
-            for (const auto& c : amp.channels)
-                names.add (c.name);
-            layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ids.channel, 6 }, prefix + "Channel", names, 0));
-        }
-        if (amp.hasVibrato())
-        {
-            layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ids.vibratoMode, 6 }, prefix + "Vibrato Effect",
-                                                                      vibratoModeNames(), 0));
-            // The real amp runs from 4 to 12 Hz. This goes slower, with 4 Hz at the middle.
-            juce::NormalisableRange<float> speedRange (0.5f, 12.0f);
-            speedRange.setSkewForCentre (4.0f);
-            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.vibratoSpeed, 6 }, prefix + "Vibrato Speed",
-                                                                     speedRange, 6.0f,
-                                                                     juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction (
-                                                                         [] (float v, int) { return juce::String (v, 1) + " Hz"; })));
-            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.vibratoDepth, 6 }, prefix + "Vibrato Depth",
-                                                                     juce::NormalisableRange<float> (0.0f, 10.0f), 7.0f, knobAttrs));
-        }
-    }
+    addChoice (vibratoMode, vibratoModeNames());
+    // The real amp runs from 4 to 12 Hz. This goes slower, with 4 Hz at the middle.
+    juce::NormalisableRange<float> speedRange (0.5f, 12.0f);
+    speedRange.setSkewForCentre (4.0f);
+    addFloat (vibratoSpeed, speedRange,
+              juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " Hz"; }));
+    addFloat (vibratoDepth, knobRange, knobAttrs);
     return layout;
 }
 
-int LowVolumeAmpSimProcessor::getSelectedAmp() const noexcept
+// ---- Which amp the controls belong to ------------------------------------------------
+
+void LowVolumeAmpSimProcessor::parameterValueChanged (int index, float value)
 {
-    return juce::jlimit (0, (int) amps.size() - 1, juce::roundToInt (ampParam->load()));
+    if (showingSettings)
+        return;
+
+    if (index == ampParamIndex)
+    {
+        // From the window, everything happens in order: knobs moved before this belong
+        // to the old amp. From the host, the next block sorts it out.
+        const bool inOrder = juce::MessageManager::existsAndIsCurrentThread();
+        if (inOrder)
+            storeChanges();
+        selectedAmp = juce::jlimit (0, (int) amps.size() - 1, juce::roundToInt (state.getParameter (ampParamId)->convertFrom0to1 (value)));
+        if (inOrder)
+        {
+            activeAmp = selectedAmp.load();
+            triggerAsyncUpdate(); // later, since a host may be waiting for this to return
+        }
+    }
+    else if (const int slot = slotOfParam[(size_t) index]; slot >= 0)
+    {
+        const float v = state.getParameter (slotId ((size_t) slot))->convertFrom0to1 (value);
+        if (juce::MessageManager::existsAndIsCurrentThread()) // from the window: it's this amp's, even if no audio is running
+        {
+            moved[(size_t) slot] = nothing();
+            values[(size_t) activeAmp.load()][(size_t) slot] = v;
+        }
+        else
+            moved[(size_t) slot] = v;
+    }
+}
+
+float LowVolumeAmpSimProcessor::getValue (size_t ampIndex, size_t slot) const noexcept
+{
+    if ((int) ampIndex == activeAmp.load())
+        if (const float m = moved[slot].load(); ! std::isnan (m))
+            return m;
+    return values[ampIndex][slot].load();
+}
+
+void LowVolumeAmpSimProcessor::storeChanges() noexcept
+{
+    auto& own = values[(size_t) activeAmp.load()];
+    for (size_t s = 0; s < numSlots; ++s)
+        if (const float m = moved[s].exchange (nothing()); ! std::isnan (m))
+            own[s] = m;
+}
+
+void LowVolumeAmpSimProcessor::showSelectedAmp()
+{
+    const int amp = selectedAmp.load();
+    if (amp == shownAmp)
+        return;
+    shownAmp = amp;
+
+    const juce::ScopedValueSetter<bool> showing (showingSettings, true);
+    for (size_t s = 0; s < numSlots; ++s)
+    {
+        if (! controls[(size_t) amp].used[s])
+            continue;
+        auto& param = *state.getParameter (slotId (s));
+        const float value = param.convertTo0to1 (getValue ((size_t) amp, s));
+        if (! juce::exactlyEqual (value, param.getValue()))
+            param.setValueNotifyingHost (value);
+    }
+    updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); // new names and defaults
+}
+
+void LowVolumeAmpSimProcessor::timerCallback()
+{
+    // The host changed the amp from another thread. The audio normally notices first,
+    // but it may not be running.
+    if (activeAmp != selectedAmp)
+    {
+        activeAmp = selectedAmp.load();
+        storeChanges();
+    }
+    showSelectedAmp();
 }
 
 lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const noexcept
 {
-    const auto& p = params[ampIndex];
+    const auto& amp = amps[ampIndex];
+    const auto& own = controls[ampIndex];
+    auto value = [&] (size_t slot) { return getValue (ampIndex, slot); };
+    auto on = [&] (size_t slot) { return own.used[slot] && value (slot) > 0.5f; };
+
     lvas::AmpSettings s;
-    if (p.channel != nullptr)
-        s.channel = juce::jlimit (0, (int) amps[ampIndex].channels.size() - 1, juce::roundToInt (p.channel->load()));
-    if (p.vibratoMode != nullptr)
+    if (own.used[channel])
+        s.channel = juce::jlimit (0, (int) amp.channels.size() - 1, juce::roundToInt (value (channel)));
+    if (own.used[speaker])
+        s.speaker = own.speakerFromChoice (juce::roundToInt (value (speaker)));
+    if (own.used[vibratoMode])
     {
-        s.vibrato.mode = (lvas::VibratoMode) juce::jlimit (0, 3, juce::roundToInt (p.vibratoMode->load()));
-        s.vibrato.speedHz = p.vibratoSpeed->load();
-        s.vibrato.depth = p.vibratoDepth->load() / 10.0;
+        s.vibrato.mode = (lvas::VibratoMode) juce::jlimit (0, 3, juce::roundToInt (value (vibratoMode)));
+        s.vibrato.speedHz = value (vibratoSpeed);
+        s.vibrato.depth = value (vibratoDepth) / 10.0;
     }
-    for (size_t k = 0; k < lvas::numToneKnobs; ++k)
-        s.tone[k] = p.tone[k]->load() / 10.0;
-    s.artifacts = p.artifacts->load() / 10.0;
+    for (size_t k = 0; k < lvas::toneKnobCount (amp.toneCircuit); ++k)
+        s.tone[k] = value (own.toneSlots[k]) / 10.0;
+    s.bright = on (switch1);
+    s.contour = on (switch2);
+    s.artifacts = value (artifacts) / 10.0;
     s.sensitivityDb = sensitivityParam->load();
-    s.lowCutHz = p.lowCutFreq->load();
-    s.lowCutSlope = slopeFromIndex (p.lowCutSlope->load());
-    s.highCutHz = p.highCutFreq->load();
-    s.highCutSlope = slopeFromIndex (p.highCutSlope->load());
+    s.lowCutHz = value (lowCutFreq);
+    s.lowCutSlope = slopeFromIndex (value (lowCutSlope));
+    s.highCutHz = value (highCutFreq);
+    s.highCutSlope = slopeFromIndex (value (highCutSlope));
 
     // The knob's curve can land a hair off 0 dB; make that exactly no change.
-    const double volumeDb = p.volume->load();
+    const double volumeDb = value (volume);
     s.volume = std::abs (volumeDb) < 0.001 ? 1.0 : juce::Decibels::decibelsToGain (volumeDb, (double) volumeOffDb);
     return s;
 }
 
 void LowVolumeAmpSimProcessor::readAllSettings() noexcept
 {
-    for (size_t i = 0; i < params.size(); ++i)
+    activeAmp = selectedAmp.load();
+    storeChanges();
+    for (size_t i = 0; i < amps.size(); ++i)
         settings[i] = readSettings (i);
 }
 
@@ -260,17 +452,76 @@ void LowVolumeAmpSimProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     meterGainDb.store ((float) artifacts.getGainDb(), std::memory_order_relaxed);
 }
 
+// ---- Saving --------------------------------------------------------------------------
+
+// Projects hold every amp's settings under IDs of their own, from when each was a
+// parameter, so projects from before and after that open the same way.
 void LowVolumeAmpSimProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    if (auto xml = state.copyState().createXml())
+    auto tree = state.copyState();
+    for (size_t s = 0; s < numSlots; ++s)
+        tree.removeChild (tree.getChildWithProperty ("id", slotId (s)), nullptr);
+
+    for (size_t i = 0; i < amps.size(); ++i)
+        for (size_t s = 0; s < numSlots; ++s)
+            if (controls[i].used[s])
+            {
+                float value = getValue (i, s);
+                if (s == speaker) // saved as its place in the amp's own list
+                    value = (float) controls[i].speakerFromChoice (juce::roundToInt (value));
+                tree.appendChild ({ "PARAM", { { "id", controls[i].savedIds[s] }, { "value", value } } }, nullptr);
+            }
+
+    if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, dest);
 }
 
 void LowVolumeAmpSimProcessor::setStateInformation (const void* data, int size)
 {
-    if (auto xml = getXmlFromBinary (data, size))
-        if (xml->hasTagName (state.state.getType()))
-            state.replaceState (juce::ValueTree::fromXml (*xml));
+    const auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName (state.state.getType()))
+        return;
+    auto tree = juce::ValueTree::fromXml (*xml);
+
+    // Moves a saved value out of the tree.
+    auto take = [&tree] (const juce::String& id, float fallback)
+    {
+        const auto child = tree.getChildWithProperty ("id", id);
+        const float value = child.hasProperty ("value") ? (float) child["value"] : fallback;
+        tree.removeChild (child, nullptr);
+        return std::isfinite (value) ? value : fallback;
+    };
+
+    const int amp = juce::jlimit (0, (int) amps.size() - 1, juce::roundToInt ((float) tree.getChildWithProperty ("id", ampParamId).getProperty ("value", 0.0f)));
+    for (auto& m : moved)
+        m = nothing();
+    for (size_t i = 0; i < amps.size(); ++i)
+        for (size_t s = 0; s < numSlots; ++s)
+        {
+            const auto& own = controls[i];
+            if (! own.used[s])
+                continue;
+            float value = own.defaults[s];
+            if (s == speaker)
+            {
+                const auto index = juce::roundToInt (take (own.savedIds[s], 0.0f));
+                value = (float) own.speakerChoices[(size_t) juce::jlimit (0, (int) own.speakerChoices.size() - 1, index)];
+            }
+            else
+                value = state.getParameterRange (slotId (s)).snapToLegalValue (take (own.savedIds[s], value));
+            values[i][s] = value;
+        }
+    selectedAmp = amp;
+    activeAmp = amp;
+
+    // The parameters show the selected amp.
+    for (size_t s = 0; s < numSlots; ++s)
+        tree.appendChild ({ "PARAM", { { "id", slotId (s) }, { "value", values[(size_t) amp][s].load() } } }, nullptr);
+    {
+        const juce::ScopedValueSetter<bool> showing (showingSettings, true);
+        state.replaceState (tree);
+    }
+    updateHostDisplay (ChangeDetails().withParameterInfoChanged (true));
 }
 
 juce::AudioProcessorEditor* LowVolumeAmpSimProcessor::createEditor()

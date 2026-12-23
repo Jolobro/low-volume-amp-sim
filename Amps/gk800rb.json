@@ -1,0 +1,882 @@
+{
+  "id": "gk800rb",
+  "name": "GK 800RB",
+  "order": 8,
+  "look": "kruegerPanel",
+  "cones": 4,
+  "tone": {
+    "circuit": "krueger",
+    "reference": {
+      "treble": 5.0,
+      "hi-mid": 5.0,
+      "lo-mid": 5.0,
+      "bass": 5.0
+    },
+    "note": "Flat, going by GK's manual. The controls follow GK's published ranges and frequencies, not a drawing: see Tools/derive_gk.py. The values are in Source/ToneStack.cpp."
+  },
+  "artifacts": {
+    "sagDb": 0.6,
+    "bloomDb": 0.1,
+    "lowGiveDb": 0.9,
+    "softenDb": 0.8,
+    "note": "dB with the knob at 10. Solid state, 300 W: about as stiff as the JC-40, with a little more low-end give for the eight cones. An estimate, to be tuned by ear."
+  },
+  "speakers": [
+    {
+      "name": "Ampeg SVT 8x10",
+      "from": "GK 800RB"
+    },
+    {
+      "name": "Greenbacks",
+      "from": "AC30, Bluesbreaker",
+      "source": "Greenbacks minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -7.24,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 41.6643,
+          "q": 0.78067,
+          "gain": 3.57252,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 67.317,
+          "q": 0.38699,
+          "gain": 3.70853,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 218.5548,
+          "q": 0.99637,
+          "gain": 2.86465,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 658.32,
+          "q": 1.46407,
+          "gain": 7.59138,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2141.7624,
+          "q": 1.91166,
+          "gain": 3.52167,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4661.3201,
+          "q": 0.58478,
+          "gain": 11.01496,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 12105.7724,
+          "q": 2.00595,
+          "gain": -2.23762,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue",
+      "from": "AC30",
+      "source": "Alnico Blue minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -7.94,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 60.5606,
+          "q": 0.36729,
+          "gain": 4.29144,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.8929,
+          "q": 1.05603,
+          "gain": 3.81759,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 224.2102,
+          "q": 1.11131,
+          "gain": 3.2141,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1660.2065,
+          "q": 0.50892,
+          "gain": 6.27208,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 645.8105,
+          "q": 1.42144,
+          "gain": 6.56937,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1357.8085,
+          "q": 2.03875,
+          "gain": -3.75356,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2100.3516,
+          "q": 1.51801,
+          "gain": 4.88661,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4606.8581,
+          "q": 1.07629,
+          "gain": 4.9604,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6910.6464,
+          "q": 1.78598,
+          "gain": 5.76471,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12K",
+      "from": "Twin, Deluxe",
+      "source": "Jensen C12K minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -7.32,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 45.0319,
+          "q": 0.16734,
+          "gain": 3.20916,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 199.657,
+          "q": 0.73683,
+          "gain": 2.50076,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 609.646,
+          "q": 1.82813,
+          "gain": 3.4489,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 602.3545,
+          "q": 0.38567,
+          "gain": 3.52219,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2054.044,
+          "q": 1.24129,
+          "gain": 8.2155,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7876.9092,
+          "q": 2.47106,
+          "gain": 2.84221,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 2.05219,
+          "gain": 0.72374,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12N",
+      "from": "Twin",
+      "source": "Jensen C12N minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -9.98,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.12812,
+          "gain": 3.1819,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.13333,
+          "gain": 2.64747,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 590.5783,
+          "q": 2.63404,
+          "gain": 1.12083,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1478.8796,
+          "q": 0.29278,
+          "gain": 9.27012,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2058.6518,
+          "q": 1.39149,
+          "gain": 6.13186,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6822.0971,
+          "q": 1.63628,
+          "gain": 10.74023,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.9256,
+          "q": 0.14603,
+          "gain": 1.83051,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen N12K",
+      "from": "Twin",
+      "source": "Jensen N12K minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -7.59,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 49.9346,
+          "q": 0.16879,
+          "gain": 3.29938,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 153.052,
+          "q": 0.93742,
+          "gain": 3.44603,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 474.0934,
+          "q": 0.69993,
+          "gain": 3.30341,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 620.2304,
+          "q": 1.73578,
+          "gain": 3.47111,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1970.1653,
+          "q": 1.17431,
+          "gain": 9.82228,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7733.3618,
+          "q": 3.31829,
+          "gain": 1.1626,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.51487,
+          "gain": 0.03442,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion V-Type",
+      "from": "Twin",
+      "source": "Celestion V-Type minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -8.37,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.54704,
+          "gain": 3.03632,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 107.2371,
+          "q": 0.31276,
+          "gain": 2.02498,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 217.8769,
+          "q": 0.86195,
+          "gain": 3.99905,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 655.9997,
+          "q": 1.44485,
+          "gain": 8.12079,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2188.4389,
+          "q": 1.35457,
+          "gain": 8.15202,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6064.028,
+          "q": 0.79803,
+          "gain": 9.19443,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.8324,
+          "q": 0.9291,
+          "gain": 4.39355,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion A-Type",
+      "from": "DeVille",
+      "source": "Celestion A-Type minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -7.82,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 51.7654,
+          "q": 0.39023,
+          "gain": 5.098,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.9233,
+          "q": 0.54645,
+          "gain": 5.08185,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 599.1508,
+          "q": 1.66492,
+          "gain": 5.66835,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5309.5271,
+          "q": 2.17099,
+          "gain": -6.87095,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5986.9433,
+          "q": 0.78928,
+          "gain": 6.97695,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1683.1745,
+          "q": 0.71936,
+          "gain": 11.02102,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 86.0726,
+          "q": 1.37555,
+          "gain": -2.06937,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 246.4162,
+          "q": 1.22657,
+          "gain": 3.27372,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1135.4763,
+          "q": 1.87981,
+          "gain": -3.8186,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Vintage 30",
+      "from": "Trem-O-Verb",
+      "source": "Vintage 30 minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -5.94,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 43.6219,
+          "q": 1.04512,
+          "gain": 5.90447,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.66163,
+          "gain": 0.55857,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 226.7569,
+          "q": 1.11618,
+          "gain": 3.96384,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 630.479,
+          "q": 1.4334,
+          "gain": 7.59719,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2091.5655,
+          "q": 1.15494,
+          "gain": 6.02565,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5897.4433,
+          "q": 0.45079,
+          "gain": 5.92855,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13348.6425,
+          "q": 1.78031,
+          "gain": -3.3824,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12M-70",
+      "from": "TriAxis",
+      "source": "G12M-70 minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -7.45,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 53.5693,
+          "q": 0.159,
+          "gain": 2.22598,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 53.5044,
+          "q": 0.15876,
+          "gain": 2.24021,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 631.0849,
+          "q": 1.69514,
+          "gain": 4.36211,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1333.8557,
+          "q": 0.20216,
+          "gain": 2.62381,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2211.7563,
+          "q": 1.25818,
+          "gain": 11.79728,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7347.2305,
+          "q": 1.51052,
+          "gain": 7.63793,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 122.3466,
+          "q": 2.29486,
+          "gain": 1.88867,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12T-75",
+      "from": "TriAxis",
+      "source": "G12T-75 minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -7.89,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 45.8598,
+          "q": 0.23893,
+          "gain": 2.5565,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 48.3018,
+          "q": 2.11656,
+          "gain": 3.44902,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 790.9654,
+          "q": 0.18009,
+          "gain": 2.89938,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 627.3033,
+          "q": 1.90479,
+          "gain": 4.74797,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1022.1149,
+          "q": 0.14023,
+          "gain": 3.30406,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2491.4701,
+          "q": 0.96685,
+          "gain": 8.22888,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6729.9192,
+          "q": 1.62046,
+          "gain": 8.72725,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1355.7881,
+          "q": 2.03937,
+          "gain": -3.58615,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fender Special Design",
+      "from": "Deluxe 85",
+      "source": "Fender Special Design minus Ampeg SVT 8x10, from published responses, with Eminence's Legend 1258 standing in for Fender's, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -5.99,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.45724,
+          "gain": 1.5233,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.47523,
+          "gain": 2.40131,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 197.1856,
+          "q": 1.56492,
+          "gain": 1.73323,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.47487,
+          "gain": 0.6337,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 117.338,
+          "q": 1.16476,
+          "gain": 1.25982,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 761.5391,
+          "q": 1.02299,
+          "gain": 6.90714,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5594.7489,
+          "q": 0.10153,
+          "gain": 0.71676,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2005.2407,
+          "q": 1.97582,
+          "gain": 9.26265,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7680.7962,
+          "q": 2.41804,
+          "gain": 5.89492,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2811.4614,
+          "q": 2.70188,
+          "gain": 6.13389,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 2.79897,
+          "gain": 0.55133,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Roland Heavy-Duty",
+      "from": "JC-40",
+      "source": "Roland Heavy-Duty minus Ampeg SVT 8x10, from an estimate from the JC-40's presets, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -8.2,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 70.3626,
+          "q": 0.10153,
+          "gain": 3.33006,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 173.1483,
+          "q": 2.47067,
+          "gain": 2.5312,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 71.002,
+          "q": 0.10153,
+          "gain": 2.39027,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1483.6389,
+          "q": 0.40443,
+          "gain": 4.92795,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3214.8202,
+          "q": 0.82471,
+          "gain": 9.123,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6627.2331,
+          "q": 1.35937,
+          "gain": 9.32793,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 11512.1128,
+          "q": 1.80145,
+          "gain": -2.38722,
+          "slope": 12
+        }
+      ]
+    }
+  ],
+  "voices": {
+    "refined": {
+      "source": "The mic and room of RE20 Deluxe Vib.ffp, with Eminence's Legend B810 and Ampeg's figures for the SVT-810E in place of the amp (Tools/derive_gk.py)",
+      "outputGainDb": 0.19,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 58.0,
+          "q": 1.0,
+          "slope": 18
+        },
+        {
+          "type": "highCut",
+          "freq": 4831.471,
+          "q": 1.0,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 425.6595,
+          "q": 3.29484,
+          "gain": 2.78025,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 562.8025,
+          "q": 3.2153,
+          "gain": -3.0614,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 45.9887,
+          "q": 0.41404,
+          "gain": -0.50785,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 143.811,
+          "q": 0.66694,
+          "gain": -0.18969,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5069.2645,
+          "q": 3.98767,
+          "gain": 2.54021,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 320.9346,
+          "q": 3.38265,
+          "gain": -1.06625,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2540.3082,
+          "q": 4,
+          "gain": 5.23731,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2010.9883,
+          "q": 1.92737,
+          "gain": -8.69186,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3350.6657,
+          "q": 2.4569,
+          "gain": -4.49694,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 8303.5243,
+          "q": 0.24062,
+          "gain": -2.4547,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6420.5421,
+          "q": 4,
+          "gain": -8.04459,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13896.1526,
+          "q": 1.13264,
+          "gain": -5.87592,
+          "slope": 12
+        }
+      ],
+      "note": "Not a recording of an 800RB or an SVT-810E. The treble roll-off is all in the high cut, so the High Cut knob can open it."
+    }
+  }
+}

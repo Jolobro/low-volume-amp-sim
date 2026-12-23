@@ -1,0 +1,1091 @@
+{
+  "id": "jc40",
+  "name": "Roland JC-40",
+  "order": 7,
+  "look": "jazzPanel",
+  "cones": 2,
+  "tone": {
+    "circuit": "jazzChorus",
+    "reference": {
+      "treble": 5.0,
+      "middle": 5.0,
+      "bass": 5.0
+    },
+    "note": "Nominal knob positions (0-10) that reproduce the voice curve exactly; the settings used for the recording are unknown. Component values are from Roland's JC-120UT service notes and are in Source/ToneStack.cpp."
+  },
+  "artifacts": {
+    "sagDb": 0.5,
+    "bloomDb": 0.1,
+    "lowGiveDb": 0.5,
+    "softenDb": 0.8,
+    "note": "dB with the knob at 10. Solid state with plenty of power in hand: the stiffest of all the amps."
+  },
+  "speakers": [
+    {
+      "name": "Roland Heavy-Duty",
+      "from": "JC-40"
+    },
+    {
+      "name": "Greenbacks",
+      "from": "AC30, Bluesbreaker",
+      "source": "Greenbacks minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.71,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 3117.0165,
+          "q": 1.77823,
+          "gain": -1.70304,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 151.0253,
+          "q": 1.54624,
+          "gain": -4.45036,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 285.31,
+          "q": 0.24611,
+          "gain": 8.26274,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1278.6642,
+          "q": 1.49189,
+          "gain": -4.80953,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 314.9124,
+          "q": 0.8661,
+          "gain": -5.80841,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6411.1516,
+          "q": 1.37943,
+          "gain": -5.31937,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 12769.0957,
+          "q": 0.9847,
+          "gain": 3.9863,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue",
+      "from": "AC30",
+      "source": "Alnico Blue minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 2.17,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 89.658,
+          "q": 0.97362,
+          "gain": 2.87,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 138.7327,
+          "q": 1.80062,
+          "gain": -2.21304,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1311.3409,
+          "q": 0.47205,
+          "gain": 5.59121,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7353.8282,
+          "q": 2.28133,
+          "gain": -1.50158,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3727.202,
+          "q": 1.04419,
+          "gain": -7.52588,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1317.082,
+          "q": 1.58072,
+          "gain": -7.49073,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 205.4186,
+          "q": 0.53973,
+          "gain": -2.93246,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12K",
+      "from": "Twin, Deluxe",
+      "source": "Jensen C12K minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.48,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 4692.8423,
+          "q": 1.14514,
+          "gain": -2.51353,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 86.0014,
+          "q": 2.16736,
+          "gain": 2.29589,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 11919.8381,
+          "q": 1.80324,
+          "gain": 1.42551,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 419.8884,
+          "q": 1.0683,
+          "gain": 1.72603,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14005.0708,
+          "q": 1.38336,
+          "gain": 1.34388,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4692.8423,
+          "q": 1.14514,
+          "gain": -2.51353,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4692.8423,
+          "q": 1.14514,
+          "gain": -2.51353,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1826.4636,
+          "q": 2.02895,
+          "gain": 2.04284,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4692.8423,
+          "q": 1.14514,
+          "gain": -2.51353,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6366.5697,
+          "q": 1.98032,
+          "gain": -2.41476,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 419.8936,
+          "q": 1.0683,
+          "gain": 1.72603,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12N",
+      "from": "Twin",
+      "source": "Jensen C12N minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.09,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 9837.8948,
+          "q": 1.4104,
+          "gain": -0.61157,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 166.9896,
+          "q": 2.26675,
+          "gain": -2.42786,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 697.7345,
+          "q": 0.10232,
+          "gain": 1.73917,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7933.968,
+          "q": 1.58091,
+          "gain": 2.68547,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 164.6314,
+          "q": 0.10153,
+          "gain": -0.85356,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3961.549,
+          "q": 1.04099,
+          "gain": -7.259,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1985.1823,
+          "q": 2.10334,
+          "gain": 2.63082,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen N12K",
+      "from": "Twin",
+      "source": "Jensen N12K minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 0.27,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 49.5692,
+          "q": 0.63191,
+          "gain": -0.6027,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 49.5692,
+          "q": 0.63199,
+          "gain": -0.60285,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13039.0912,
+          "q": 1.94367,
+          "gain": 1.38328,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 417.0867,
+          "q": 1.52352,
+          "gain": 2.22286,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 88.8704,
+          "q": 1.73274,
+          "gain": 1.63035,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5626.9933,
+          "q": 1.75745,
+          "gain": -5.61721,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 49.5692,
+          "q": 0.63195,
+          "gain": -0.60277,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4183.7752,
+          "q": 2.28945,
+          "gain": -4.76217,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6962.0468,
+          "q": 1.61696,
+          "gain": -5.65162,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3096.6349,
+          "q": 3.09055,
+          "gain": -3.07782,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 88.8704,
+          "q": 1.73275,
+          "gain": 1.63035,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion V-Type",
+      "from": "Twin",
+      "source": "Celestion V-Type minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.78,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 665.4654,
+          "q": 2.29469,
+          "gain": 0.65326,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 139.9234,
+          "q": 0.71095,
+          "gain": -5.24122,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5052.7427,
+          "q": 1.65783,
+          "gain": -4.65036,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3279.7189,
+          "q": 1.62019,
+          "gain": -4.55415,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1274.6692,
+          "q": 1.66811,
+          "gain": -4.72323,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6886.6498,
+          "q": 2.18189,
+          "gain": -3.59968,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 81.2582,
+          "q": 1.27254,
+          "gain": 3.59721,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion A-Type",
+      "from": "DeVille",
+      "source": "Celestion A-Type minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 4.0,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 83.4123,
+          "q": 0.73928,
+          "gain": 1.66393,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 336.8816,
+          "q": 1.17752,
+          "gain": -2.34961,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 147.6516,
+          "q": 1.29644,
+          "gain": -4.93435,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5059.148,
+          "q": 1.9233,
+          "gain": -8.59504,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1033.9613,
+          "q": 1.61992,
+          "gain": -5.54084,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3117.4036,
+          "q": 1.10553,
+          "gain": -5.48513,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6593.5833,
+          "q": 2.39609,
+          "gain": -6.04858,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 868.1786,
+          "q": 0.5426,
+          "gain": 2.79855,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Vintage 30",
+      "from": "Trem-O-Verb",
+      "source": "Vintage 30 minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 6.41,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 79.4513,
+          "q": 1.33749,
+          "gain": 4.29717,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 115.0961,
+          "q": 0.61176,
+          "gain": -8.78677,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10981.8837,
+          "q": 1.5552,
+          "gain": 2.43391,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 9138.8319,
+          "q": 0.44336,
+          "gain": -4.84285,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3092.0568,
+          "q": 1.07477,
+          "gain": -3.8549,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6019.9042,
+          "q": 1.36763,
+          "gain": -7.12893,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1174.9813,
+          "q": 1.86044,
+          "gain": -3.16396,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12M-70",
+      "from": "TriAxis",
+      "source": "G12M-70 minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 2.91,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 59.3337,
+          "q": 2.94195,
+          "gain": -1.8203,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 41.0176,
+          "q": 2.24796,
+          "gain": -3.15148,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 194.8408,
+          "q": 1.31689,
+          "gain": -4.46427,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5742.9386,
+          "q": 2.22726,
+          "gain": -4.64705,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1124.9854,
+          "q": 0.29137,
+          "gain": -1.84559,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 653.4348,
+          "q": 0.10153,
+          "gain": 1.34611,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1182.6527,
+          "q": 2.0585,
+          "gain": -2.06428,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3901.2287,
+          "q": 1.65374,
+          "gain": -5.96853,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2076.5775,
+          "q": 2.39557,
+          "gain": 2.5955,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12T-75",
+      "from": "TriAxis",
+      "source": "G12T-75 minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.81,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 2.65937,
+          "gain": -2.47315,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 204.1654,
+          "q": 0.94464,
+          "gain": -3.85151,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 102.1261,
+          "q": 1.46565,
+          "gain": -1.21106,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 560.0533,
+          "q": 1.50499,
+          "gain": 1.61825,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1336.7518,
+          "q": 1.58533,
+          "gain": -5.23293,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 8180.8264,
+          "q": 0.85255,
+          "gain": -3.27903,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4100.9703,
+          "q": 1.93887,
+          "gain": -3.73578,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 9855.3786,
+          "q": 1.78029,
+          "gain": 1.91754,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fender Special Design",
+      "from": "Deluxe 85",
+      "source": "Fender Special Design minus Roland Heavy-Duty, from an estimate from the JC-40's presets, with Eminence's Legend 1258 standing in for Fender's (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.77,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.93832,
+          "gain": -1.31918,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 277.7478,
+          "q": 0.85825,
+          "gain": -2.3173,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 150.6134,
+          "q": 1.59824,
+          "gain": -1.63304,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1345.0975,
+          "q": 3.15849,
+          "gain": -1.51149,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1338.8541,
+          "q": 0.33322,
+          "gain": -0.31427,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2270.0525,
+          "q": 2.2836,
+          "gain": 2.71482,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 84.0245,
+          "q": 1.93614,
+          "gain": 2.2958,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5589.2419,
+          "q": 1.91465,
+          "gain": -7.22672,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4225.5293,
+          "q": 1.86633,
+          "gain": -8.3161,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 103.758,
+          "q": 0.29775,
+          "gain": -1.71318,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Ampeg SVT 8x10",
+      "from": "GK 800RB",
+      "source": "Ampeg SVT 8x10 minus Roland Heavy-Duty, from an estimate from the JC-40's presets, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": 8.95,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 58.9229,
+          "q": 0.10153,
+          "gain": -1.53788,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 57.0363,
+          "q": 0.10153,
+          "gain": -1.42902,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 65.0744,
+          "q": 0.10153,
+          "gain": -1.44966,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 179.046,
+          "q": 2.10525,
+          "gain": -2.51914,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1692.3456,
+          "q": 0.38185,
+          "gain": -1.65372,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1523.7591,
+          "q": 0.34227,
+          "gain": -1.46593,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 649.4446,
+          "q": 2.84028,
+          "gain": -1.43367,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2443.9923,
+          "q": 0.58308,
+          "gain": -2.41424,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3030.1473,
+          "q": 0.73159,
+          "gain": -2.89117,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3705.8403,
+          "q": 0.88032,
+          "gain": -3.21318,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3653.279,
+          "q": 0.86639,
+          "gain": -3.24339,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7086.9943,
+          "q": 2.72996,
+          "gain": -3.81456,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5791.0595,
+          "q": 1.87302,
+          "gain": -3.56251,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 178.0974,
+          "q": 0.10153,
+          "gain": -1.23756,
+          "slope": 12
+        }
+      ]
+    }
+  ],
+  "voices": {
+    "refined": {
+      "source": "Normal Center | Roland JC-40.ffp",
+      "outputGainDb": -3.5,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 92.3426,
+          "q": 1.0,
+          "slope": 18
+        },
+        {
+          "type": "highCut",
+          "freq": 9016.1759,
+          "q": 1.0,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 33.8158,
+          "q": 1.41582,
+          "gain": -3.7168,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 129.4262,
+          "q": 1.99736,
+          "gain": 3.86505,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 650.6082,
+          "q": 1.08151,
+          "gain": -6.97374,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 4353.8588,
+          "q": 1.37998,
+          "gain": 13.75792,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 5309.4466,
+          "q": 7.02669,
+          "gain": -4.39292,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 9263.8677,
+          "q": 5.08172,
+          "gain": -6.65206,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 13426.1987,
+          "q": 7.24683,
+          "gain": 9.46062,
+          "slope": 36
+        }
+      ],
+      "sourceBands": [
+        {
+          "type": "lowCut",
+          "freq": 92.3426,
+          "q": 1.0,
+          "slope": 18
+        },
+        {
+          "type": "highCut",
+          "freq": 9016.1759,
+          "q": 1.0,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 4346.4816,
+          "q": 1.39298,
+          "gain": 12.93882,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 665.8116,
+          "q": 1.12169,
+          "gain": -7.13758,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 13472.995,
+          "q": 8.05245,
+          "gain": 9.67911,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 33.8953,
+          "q": 1.42349,
+          "gain": -3.71276,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 9220.4405,
+          "q": 5.0,
+          "gain": -6.69314,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 129.2488,
+          "q": 2.01311,
+          "gain": 3.87241,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 18014.5639,
+          "q": 7.07107,
+          "gain": -6.32883,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 5313.4597,
+          "q": 7.71105,
+          "gain": -3.64689,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 4021.8041,
+          "q": 14.14214,
+          "gain": 3.43901,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 19.187,
+          "q": 4.20448,
+          "gain": -1.79588,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 6472.7665,
+          "q": 20.00001,
+          "gain": 2.95313,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 1057.4092,
+          "q": 10.0,
+          "gain": 1.51836,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 2072.947,
+          "q": 11.89208,
+          "gain": 1.48058,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 15509.9873,
+          "q": 28.28426,
+          "gain": 2.35879,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 2918.4147,
+          "q": 14.14214,
+          "gain": 1.522,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 3623.8967,
+          "q": 23.78414,
+          "gain": -1.84661,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 8231.2457,
+          "q": 40.0,
+          "gain": 2.19315,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 12127.5777,
+          "q": 33.63587,
+          "gain": 2.00397,
+          "slope": 48
+        },
+        {
+          "type": "bell",
+          "freq": 359.215,
+          "q": 10.0,
+          "gain": -1.16213,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 1295.1491,
+          "q": 20.00001,
+          "gain": -1.67042,
+          "slope": 24
+        }
+      ],
+      "note": "bands fitted from sourceBands (22) down to 9 by AmpTool reduce. The recording has Bright off; the switch adds the circuit's curve, set to match the Bright presets (Tools/derive_jc40.py). Output gain levels it with the other amps."
+    }
+  }
+}

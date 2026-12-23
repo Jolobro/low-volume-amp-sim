@@ -6,7 +6,7 @@
 
 // The amp's EQ curve at the current knob settings, computed from the same filters
 // the audio runs through. A faint second line shows the amp as recorded whenever
-// the knobs have moved away from that.
+// the knobs or the speakers differ from that.
 class EqView final : public juce::Component
 {
 public:
@@ -47,8 +47,7 @@ private:
     std::vector<double> inputs;
 
     Curve curve, recorded;
-    bool moved = false; // the knobs differ from the recorded setting
-    juce::String channelName;
+    bool moved = false; // the settings differ from the recorded ones
     static constexpr float spectrumStep = 2.0f; // points apart
     SpectrumAnalyser inputSpectrum, outputSpectrum;
     std::vector<float> spectrumHz;

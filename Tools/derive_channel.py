@@ -12,6 +12,7 @@ it. The new voice is levelled to the same loudness as the base. Run
 """
 import json
 import math
+import operator
 import os
 import sys
 
@@ -67,11 +68,13 @@ def solve(a, b):
     return [m[i][n] / m[i][i] for i in range(n)]
 
 
-def fit_bells(target, count):
-    """Levenberg-Marquardt over (log2 freq, log2 q, gain) of each bell and an offset."""
+def fit_bells(target, count, gain_weight=0.0):
+    """Levenberg-Marquardt over (log2 freq, log2 q, gain) of each bell and an offset.
+    gain_weight discourages large bells that mostly cancel each other."""
     def residuals(p):
         return [p[-1] + sum(bell_db(f, 2 ** p[i], 2 ** p[i + 1], p[i + 2]) for i in range(0, len(p) - 1, 3)) - t
-                + 0.0 for f, t in zip(FREQS, target)] + [0.15 * (p[i + 1] + 1) for i in range(0, len(p) - 1, 3)]
+                + 0.0 for f, t in zip(FREQS, target)] + [0.15 * (p[i + 1] + 1) for i in range(0, len(p) - 1, 3)] \
+            + [gain_weight * p[i + 2] for i in range(0, len(p) - 1, 3) if gain_weight]
 
     p = []
     for i in range(count):
@@ -81,12 +84,24 @@ def fit_bells(target, count):
     r = residuals(p)
     cost, damping = sum(x * x for x in r), 1e-2
     for _ in range(300):
-        cols = []
-        for k in range(len(p)):
-            q = p[:]
-            q[k] += 1e-5
-            cols.append([(a - b) / 1e-5 for a, b in zip(residuals(q), r)])
-        jtj = [[sum(x * y for x, y in zip(c, d)) for d in cols] for c in cols]
+        # Each parameter moves one bell, so only that one is worked out again.
+        cols, extra, fs = [], len(r) - len(FREQS), range(len(FREQS))
+        for k in range(len(p) - 1):
+            i = k - k % 3
+            now = [bell_db(f, 2 ** p[i], 2 ** p[i + 1], p[i + 2]) for f in FREQS]
+            q = p[i:i + 3]
+            q[k % 3] += 1e-5
+            col = [(bell_db(f, 2 ** q[0], 2 ** q[1], q[2]) - v) / 1e-5 for f, v in zip(FREQS, now)] + [0.0] * extra
+            if k % 3 == 1:
+                col[len(fs) + i // 3] = 0.15
+            elif k % 3 == 2 and gain_weight:
+                col[len(fs) + count + i // 3] = gain_weight
+            cols.append(col)
+        cols.append([1.0] * len(fs) + [0.0] * extra)
+        jtj = [[0.0] * len(cols) for _ in cols]
+        for a, c in enumerate(cols):
+            for b in range(a + 1):
+                jtj[a][b] = jtj[b][a] = sum(map(operator.mul, c, cols[b]))
         for k in range(len(p)):
             jtj[k][k] *= 1 + damping
             jtj[k][k] += 1e-9
@@ -101,6 +116,8 @@ def fit_bells(target, count):
             p, r, cost, damping = q, rq, cq, damping * 0.4
         else:
             damping *= 4
+            if damping > 1e12:
+                break  # no step helps any more
     error = r[:len(FREQS)]
     print(f"difference fitted with {count} bells: rms {math.sqrt(sum(x * x for x in error) / len(error)):.2f} dB, "
           f"max {max(map(abs, error)):.2f} dB")
@@ -109,11 +126,19 @@ def fit_bells(target, count):
     return bells, p[-1]
 
 
-def loudness(voice):
-    """Level of a clean guitar through the voice: pink from 80 Hz, falling faster above 2 kHz, K-weighted."""
+def mark_roll_off(voice):
+    """Hands the bells that take treble away to the High Cut knob, which fades them out as it opens."""
+    for b in voice["bands"]:
+        if b["type"] == "bell" and b["gain"] < 0 and b["freq"] > 4000:
+            b["rollOff"] = True
+
+
+def loudness(voice, tilt=0.0):
+    """Level of a clean guitar through the voice: pink from 80 Hz, falling faster above 2 kHz, K-weighted.
+    tilt is in dB per octave, for a brighter or darker guitar."""
     power = 0.0
     for f in FREQS:
-        source = -10 * math.log10(1 + (f / 2000) ** 4) - 10 * math.log10(1 + (80 / f) ** 8)
+        source = -10 * math.log10(1 + (f / 2000) ** 4) - 10 * math.log10(1 + (80 / f) ** 8) + tilt * math.log2(f / 500)
         k = 4.0 / (1 + (1500 / f) ** 2) - 10 * math.log10(1 + (38 / f) ** 4)
         power += 10 ** ((source + k + voice_db(voice, f)) / 10)
     return 10 * math.log10(power)
@@ -132,6 +157,8 @@ def main():
     voice = {"source": f"{base['source']} + ({' and '.join(os.path.basename(b)[:-4] + ' minus ' + os.path.basename(a)[:-4] for a, b in zip(presets[::2], presets[1::2]))})",
              "outputGainDb": base["outputGainDb"] + offset,
              "bands": base["bands"] + bells}
+    if any(b.get("rollOff") for b in base["bands"]):
+        mark_roll_off(voice)
     change = loudness(base) - loudness(voice)
     print(f"levelled by {change:+.2f} dB to match the loudness of {base_key}")
     voice["outputGainDb"] = round(voice["outputGainDb"] + change, 2)

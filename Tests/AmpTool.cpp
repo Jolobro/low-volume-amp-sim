@@ -44,6 +44,11 @@
 //       Master must only change the level. Also
 //       checks that the EQ curve shown in the window is what the audio measures.
 //
+//   AmpTool rolloff AMP.json
+//       Checks that High Cut opens the voice's own treble roll-off (its rollOff
+//       bells): all of it at the recorded cut and below, none at the top or with the
+//       slope off, the same in the EQ view as in the sound, and no clicks between.
+//
 //   AmpTool diff REFERENCE.wav TEST.wav
 //       For two recordings of the same source (e.g. pink noise through Pro-Q
 //       and through the plugin): prints how much louder or quieter TEST is than
@@ -580,6 +585,7 @@ int runTone (const juce::File& ampFile)
     const auto type = amp.toneCircuit;
     const auto ref = amp.toneReference;
     const auto names = toneKnobNames (type);
+    const int knobCount = (int) toneKnobCount (type);
     const auto refCircuit = solveToneCircuit (type, ref);
     bool ok = true;
     auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
@@ -601,6 +607,200 @@ int runTone (const juce::File& ampFile)
         std::printf ("  circuit vs published plot: max %+.2f dB  %s\n", worst, verdict (std::abs (worst) < 0.6));
     }
 
+    // The same for the Deluxe Reverb, against Tools/derive_deluxe.py (its output with no arguments).
+    if (type == ToneCircuitType::fenderDeluxe)
+    {
+        struct Solved { ToneKnobs knobs; std::array<double, 4> db; };
+        constexpr std::array<double, 4> hz { 80, 400, 2000, 8000 };
+        double worst = 0;
+        for (const auto& p : { Solved { { 0.5, 0.5 }, { -17.76, -22.73, -16.57, -13.17 } }, Solved { { 1, 0 }, { -27.17, -19.89, -8.31, -4.17 } },
+                               Solved { { 0, 1 }, { -11.46, -22.22, -25.26, -24.81 } }, Solved { { 0.8, 0.3 }, { -22.66, -21.26, -11.54, -7.82 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+                worst = std::max (worst, std::abs (toneStackMagnitudeDb (solveToneCircuit (type, p.knobs), hz[i]) - p.db[i]));
+        std::printf ("  circuit vs nodal solution of the drawing: max %.2f dB  %s\n", worst, verdict (worst < 0.05));
+    }
+
+    // And for the Twin, against the separate nodal solution in Tools/derive_twin.py
+    // (its output with no arguments).
+    if (type == ToneCircuitType::fenderTwin)
+    {
+        struct Solved { ToneKnobs knobs; std::array<double, 4> db; };
+        constexpr std::array<double, 4> hz { 80, 400, 2000, 8000 };
+        double worst = 0;
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5 }, { -19.10, -25.80, -17.82, -14.14 } }, Solved { { 1, 0.5, 0 }, { -31.47, -20.58, -8.50, -4.32 } },
+                               Solved { { 0, 1, 1 }, { -11.38, -20.81, -22.35, -21.73 } }, Solved { { 0.8, 0, 0.3 }, { -28.60, -24.80, -12.37, -8.49 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+                worst = std::max (worst, std::abs (toneStackMagnitudeDb (solveToneCircuit (type, p.knobs), hz[i]) - p.db[i]));
+        std::printf ("  circuit vs nodal solution of the drawing: max %.2f dB  %s\n", worst, verdict (worst < 0.5));
+    }
+
+    // The Jazz Chorus, against Tools/derive_jc40.py (its output with no arguments).
+    if (type == ToneCircuitType::jazzChorus)
+    {
+        struct Solved { ToneKnobs knobs; std::array<double, 4> db; };
+        constexpr std::array<double, 4> hz { 80, 400, 2000, 8000 }, brightDb { 0.05, 1.01, 8.43, 16.09 };
+        double worst = 0, worstBright = 0;
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5 }, { -16.10, -24.19, -15.60, -8.93 } }, Solved { { 1, 0.5, 0 }, { -28.38, -22.91, -10.72, -3.30 } },
+                               Solved { { 0, 1, 1 }, { -10.20, -19.43, -21.24, -20.12 } }, Solved { { 0.8, 0, 0.3 }, { -24.20, -28.20, -12.89, -5.54 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+                worst = std::max (worst, std::abs (toneStackMagnitudeDb (solveToneCircuit (type, p.knobs), hz[i]) - p.db[i]));
+        for (size_t i = 0; i < hz.size(); ++i)
+            worstBright = std::max (worstBright, std::abs (20.0 * std::log10 (std::abs (analogResponse (brightSection (type), hz[i]))) - brightDb[i]));
+        std::printf ("  circuit vs nodal solution of the drawing: max %.2f dB, Bright %.2f dB  %s\n", worst, worstBright, verdict (worst < 0.05 && worstBright < 0.05));
+    }
+
+    // And the Mesa, against Tools/derive_mesa.py: its stack with the fixed treble
+    // roll-off, then Presence, as the change from 80 Hz.
+    if (type == ToneCircuitType::mesaClean)
+    {
+        struct Solved { ToneKnobs knobs; std::array<double, 4> db; };
+        constexpr std::array<double, 4> hz { 80, 400, 2000, 8000 };
+        double worst = 0, worstPresence = 0;
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0 }, { -13.29, -17.36, -17.42, -15.75 } }, Solved { { 1, 0.5, 0, 0 }, { -22.11, -19.97, -15.91, -6.76 } },
+                               Solved { { 0, 1, 1, 0 }, { -6.88, -10.03, -12.06, -12.55 } }, Solved { { 0.8, 0, 0.3, 0 }, { -18.78, -22.58, -17.31, -11.78 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+                worst = std::max (worst, std::abs (toneStackMagnitudeDb (solveToneCircuit (type, p.knobs), hz[i]) - p.db[i]));
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0 }, { 0.67, 1.00, 1.02, 1.02 } }, Solved { { 0.5, 0.5, 0.5, 0.5 }, { 0.67, 1.76, 1.89, 1.89 } },
+                               Solved { { 0.5, 0.5, 0.5, 1 }, { 0.16, 2.81, 11.53, 14.64 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+            {
+                const auto c = solveToneCircuit (type, p.knobs);
+                worstPresence = std::max (worstPresence, std::abs (toneCircuitMagnitudeDb (c, hz[i]) - toneStackMagnitudeDb (c, hz[i]) - p.db[i]));
+            }
+        std::printf ("  circuit vs nodal solution of the drawing: max %.2f dB, Presence %.2f dB  %s\n", worst, worstPresence, verdict (worst < 0.05 && worstPresence < 0.05));
+    }
+
+    // The Hot Rod DeVille, against Tools/derive_deville.py, all as printed with no arguments.
+    if (type == ToneCircuitType::hotRod)
+    {
+        struct Solved { ToneKnobs knobs; std::array<double, 4> db; };
+        constexpr std::array<double, 4> hz { 80, 400, 2000, 8000 };
+        double worst = 0, worstPresence = 0, worstBright = 0;
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0 }, { -15.46, -19.80, -12.36, -8.84 } }, Solved { { 1, 0.5, 0, 0 }, { -20.80, -18.12, -7.68, -3.57 } },
+                               Solved { { 0, 1, 1, 0 }, { -10.52, -16.67, -17.40, -16.54 } }, Solved { { 0.8, 0, 0.3, 0 }, { -18.84, -24.29, -10.17, -6.04 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+                worst = std::max (worst, std::abs (toneStackMagnitudeDb (solveToneCircuit (type, p.knobs), hz[i]) - p.db[i]));
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0 }, { 0.32, 0.47, 0.47, 0.47 } }, Solved { { 0.5, 0.5, 0.5, 0.5 }, { 0.29, 1.09, 1.23, 1.23 } },
+                               Solved { { 0.5, 0.5, 0.5, 1 }, { 0.12, 1.67, 3.73, 3.92 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+            {
+                const auto c = solveToneCircuit (type, p.knobs);
+                worstPresence = std::max (worstPresence, std::abs (toneCircuitMagnitudeDb (c, hz[i]) - toneStackMagnitudeDb (c, hz[i]) - p.db[i]));
+            }
+        constexpr std::array<double, 4> brightDb { 0.01, 0.22, 2.99, 6.41 };
+        for (size_t i = 0; i < hz.size(); ++i)
+            worstBright = std::max (worstBright, std::abs (20.0 * std::log10 (std::abs (analogResponse (brightSection (type), hz[i]))) - brightDb[i]));
+        std::printf ("  circuit vs nodal solution of the drawing: max %.2f dB, Presence %.2f dB, Bright %.2f dB  %s\n", worst, worstPresence, worstBright,
+                     verdict (worst < 0.05 && worstPresence < 0.05 && worstBright < 0.05));
+    }
+
+    // The TriAxis, against Tools/derive_triaxis.py, as printed with no arguments.
+    if (type == ToneCircuitType::triaxis)
+    {
+        struct Solved { ToneKnobs knobs; std::array<double, 4> db; };
+        constexpr std::array<double, 4> hz { 80, 400, 2000, 8000 };
+        double worst = 0, worstPresence = 0;
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0 }, { -19.41, -26.13, -18.19, -14.55 } }, Solved { { 1, 0.5, 0, 0 }, { -31.80, -20.92, -8.87, -4.75 } },
+                               Solved { { 0, 1, 1, 0 }, { -11.66, -21.13, -22.70, -22.12 } }, Solved { { 0.8, 0, 0.3, 0 }, { -28.93, -25.14, -12.74, -8.92 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+                worst = std::max (worst, std::abs (toneStackMagnitudeDb (solveToneCircuit (type, p.knobs), hz[i]) - p.db[i]));
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0 }, { 0.00, -0.11, -2.14, -10.48 } }, Solved { { 0.5, 0.5, 0.5, 0.5 }, { -0.01, -0.34, -3.29, -5.11 } },
+                               Solved { { 0.5, 0.5, 0.5, 1 }, { -0.04, -0.65, -1.82, -1.95 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+            {
+                const auto c = solveToneCircuit (type, p.knobs);
+                worstPresence = std::max (worstPresence, std::abs (toneCircuitMagnitudeDb (c, hz[i]) - toneStackMagnitudeDb (c, hz[i]) - p.db[i]));
+            }
+        std::printf ("  circuit vs nodal solution of the drawing: max %.2f dB, Presence %.2f dB  %s\n", worst, worstPresence, verdict (worst < 0.05 && worstPresence < 0.05));
+    }
+
+    // The Marshall, against Tools/derive_bluesbreaker.py, as printed with no arguments. Presence is
+    // relative to 0, since the plugin leaves out the output stage's fixed gain.
+    if (type == ToneCircuitType::bluesbreaker)
+    {
+        struct Solved { ToneKnobs knobs; std::array<double, 4> db; };
+        constexpr std::array<double, 4> hz { 80, 400, 2000, 8000 };
+        double worst = 0, worstPresence = 0;
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0 }, { -5.98, -11.00, -10.22, -5.48 } }, Solved { { 1, 0.5, 0, 0 }, { -14.48, -12.51, -6.19, -0.90 } },
+                               Solved { { 0, 1, 1, 0 }, { -2.52, -8.89, -10.45, -9.90 } }, Solved { { 0.8, 0, 0.3, 0 }, { -10.71, -14.89, -9.52, -3.08 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+                worst = std::max (worst, std::abs (toneStackMagnitudeDb (solveToneCircuit (type, p.knobs), hz[i]) - p.db[i]));
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0 }, { 0.00, 0.00, 0.00, 0.00 } }, Solved { { 0.5, 0.5, 0.5, 0.5 }, { 0.03, 0.60, 2.94, 3.49 } },
+                               Solved { { 0.5, 0.5, 0.5, 1 }, { 0.16, 2.72, 9.61, 11.16 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+            {
+                const auto c = solveToneCircuit (type, p.knobs);
+                worstPresence = std::max (worstPresence, std::abs (toneCircuitMagnitudeDb (c, hz[i]) - toneStackMagnitudeDb (c, hz[i]) - p.db[i]));
+            }
+        std::printf ("  circuit vs nodal solution of the drawing: max %.2f dB, Presence %.2f dB  %s\n", worst, worstPresence, verdict (worst < 0.05 && worstPresence < 0.05));
+    }
+
+    // The GK, against Tools/derive_gk.py, as printed with no arguments.
+    if (type == ToneCircuitType::krueger)
+    {
+        struct Solved { ToneKnobs knobs; std::array<double, 4> db; };
+        constexpr std::array<double, 4> hz { 80, 400, 2000, 8000 }, boostDb { 0.01, 0.20, 3.16, 8.54 }, contourDb { 0.77, -9.43, -1.28, 2.58 };
+        double worst = 0, worstSwitch = 0;
+        for (const auto& p : { Solved { { 0.5, 0.5, 0.5, 0.5 }, { 0.00, 0.00, 0.00, 0.00 } }, Solved { { 1, 0.5, 0, 1 }, { 6.71, -4.12, 7.17, 14.37 } },
+                               Solved { { 0, 1, 1, 0 }, { -7.60, 3.45, -4.49, -14.17 } }, Solved { { 0.8, 0, 0.3, 0.6 }, { 0.87, -5.38, -0.47, 8.44 } } })
+            for (size_t i = 0; i < hz.size(); ++i)
+                worst = std::max (worst, std::abs (toneCircuitMagnitudeDb (solveToneCircuit (type, p.knobs), hz[i]) - p.db[i]));
+        for (size_t i = 0; i < hz.size(); ++i)
+            for (auto [section, wanted] : { std::pair { brightSection (type), boostDb[i] }, std::pair { contourSection (type), contourDb[i] } })
+                worstSwitch = std::max (worstSwitch, std::abs (20.0 * std::log10 (std::abs (analogResponse (section, hz[i]))) - wanted));
+        std::printf ("  filters vs GK's figures: max %.2f dB, switches %.2f dB  %s\n", worst, worstSwitch, verdict (worst < 0.05 && worstSwitch < 0.05));
+    }
+
+    auto checkSwitch = [&] (const char* name, const AnalogSection& section)
+    {
+        // Untouched when off, the circuit's curve when on, no clicks between.
+        auto addsDb = [&section] (double hz) { return 20.0 * std::log10 (std::abs (analogResponse (section, hz))); };
+        for (double fs : { 44100.0, 48000.0, 96000.0 })
+        {
+            const auto b = matchSection (section, fs);
+            double worst = 0;
+            for (double hz : logFrequencies (200))
+                worst = std::max (worst, std::abs (digitalMagnitudeDb ({ b }, hz, fs) - addsDb (hz)));
+            SwitchStage stage;
+            stage.prepare (fs, 1, section, false);
+            std::vector<float> x (4096);
+            juce::Random rng (1);
+            for (auto& v : x) v = rng.nextFloat() - 0.5f;
+            auto y = x;
+            float* chans[] = { y.data() };
+            stage.process (chans, 1, (int) y.size(), false);
+            std::printf ("  %-8s %4.1f kHz: off changes nothing  %s;  on vs circuit max %.3f dB  %s\n", name, fs / 1000.0, verdict (x == y), worst, verdict (worst <= toleranceDb));
+        }
+        for (double toneHz : { 110.0, 1000.0 })
+        {
+            SwitchStage stage;
+            stage.prepare (48000.0, 1, section, false);
+            std::vector<float> x (48000 * 2);
+            const double w = juce::MathConstants<double>::twoPi * toneHz / 48000.0;
+            for (size_t i = 0; i < x.size(); ++i) x[i] = float (0.1 * std::sin (w * double (i)));
+            for (int start = 0; start < (int) x.size(); start += 480)
+            {
+                float* chans[] = { x.data() + start };
+                stage.process (chans, 1, 480, (start / 12000) % 2 == 1);
+            }
+            double peak = 0, jump = 0;
+            for (size_t i = 0; i + 2 < x.size(); ++i)
+            {
+                peak = std::max (peak, std::abs (double (x[i])));
+                jump = std::max (jump, std::abs (double (x[i + 2]) - 2.0 * x[i + 1] + x[i]));
+            }
+            std::printf ("  clicks   %-9s %5.0f Hz sine: worst jump %.2fx the sine's own  %s\n", name, toneHz, jump / (peak * w * w), verdict (jump / (peak * w * w) < 2.0));
+        }
+        std::printf ("  %s adds at 60, 500, 1k, 2k, 3k, 5k, 8k:", name);
+        for (double hz : { 60.0, 500.0, 1000.0, 2000.0, 3000.0, 5000.0, 8000.0 })
+            std::printf (" %+.1f", addsDb (hz));
+        std::printf (" dB\n");
+    };
+    if (hasBrightSwitch (type))
+        checkSwitch (brightSwitchName (type), brightSection (type));
+    if (hasContourSwitch (type))
+        checkSwitch ("Contour", contourSection (type));
+
     // 2 and 3. The real filters, measured through ToneStage.
     auto deltaDb = [&] (const ToneCircuit& c, double hz) { return toneCircuitMagnitudeDb (c, hz) - toneCircuitMagnitudeDb (refCircuit, hz); };
     const auto freqs = logFrequencies (200);
@@ -620,11 +820,11 @@ int runTone (const juce::File& ampFile)
 
         double worstDb = 0, worstHz = 0;
         ToneKnobs worstKnobs {};
-        for (int t = 0; t <= 10; ++t)
-            for (int b = 0; b <= 10; ++b)
-                for (int c = 0; c <= 10; ++c)
+        int positions = 0;
+        for (int i = 0, all = knobCount > 3 ? 11 * 11 * 11 * 4 : knobCount > 2 ? 11 * 11 * 11 : 11 * 11; i < all; ++i)
                 {
-                    const ToneKnobs k { t / 10.0, b / 10.0, c / 10.0 };
+                    ++positions;
+                    const ToneKnobs k { (i % 11) / 10.0, (i / 11 % 11) / 10.0, (i / 121 % 11) / 10.0, (i / 1331) / 3.0 };
                     const auto circuit = solveToneCircuit (type, k);
                     stage.prepare (fs, 1, type, ref, k);
                     for (double hz : freqs)
@@ -633,15 +833,15 @@ int runTone (const juce::File& ampFile)
                         if (! (std::abs (e) <= std::abs (worstDb))) { worstDb = e; worstHz = hz; worstKnobs = k; }
                     }
                 }
-        std::printf ("  %4.1f kHz: default nulls to %.0f dB  %s;  1331 knob positions vs circuit: max %+.3f dB at %.0f Hz (knobs %.0f %.0f %.0f)  %s\n",
-                     fs / 1000.0, nullDb, verdict (nullDb < -120.0), worstDb, worstHz,
-                     worstKnobs[0] * 10, worstKnobs[1] * 10, worstKnobs[2] * 10, verdict (std::abs (worstDb) <= toleranceDb));
+        std::printf ("  %4.1f kHz: default nulls to %.0f dB  %s;  %d knob positions vs circuit: max %+.3f dB at %.0f Hz (knobs %.0f %.0f %.0f %.1f)  %s\n",
+                     fs / 1000.0, nullDb, verdict (nullDb < -120.0), positions, worstDb, worstHz,
+                     worstKnobs[0] * 10, worstKnobs[1] * 10, worstKnobs[2] * 10, worstKnobs[3] * 10, verdict (std::abs (worstDb) <= toleranceDb));
     }
 
     // 4. Clicks: a sine while one knob jumps end to end every 0.25 s (worse than
     //    any hand), judged like the cut filters.
     const double fs = 48000.0;
-    for (int knob = 0; knob < 4; ++knob)
+    for (int knob = 0; knob <= knobCount; ++knob) // the last time round, all of them
         for (double toneHz : { 110.0, 1000.0 })
         {
             ToneStage stage;
@@ -652,8 +852,8 @@ int runTone (const juce::File& ampFile)
             {
                 const double v = (start / 12000) % 2 == 0 ? 0.0 : 1.0;
                 auto k = ref;
-                for (int i = 0; i < 3; ++i)
-                    if (knob == i || knob == 3)
+                for (int i = 0; i < knobCount; ++i)
+                    if (knob == i || knob == knobCount)
                         k[(size_t) i] = v;
                 stage.setTarget (k);
                 for (int i = 0; i < block; ++i)
@@ -669,7 +869,7 @@ int runTone (const juce::File& ampFile)
                 worstD2 = std::max (worstD2, std::abs (double (out[i + 2]) - 2.0 * out[i + 1] + out[i]));
             }
             const double ratio = worstD2 / (peak * juce::square (juce::MathConstants<double>::twoPi * toneHz / fs));
-            std::printf ("  clicks   %-9s %5.0f Hz sine: worst jump %.2fx the sine's own  %s\n", knob < 3 ? names[(size_t) knob] : "all three", toneHz, ratio, verdict (ratio < 2.0));
+            std::printf ("  clicks   %-9s %5.0f Hz sine: worst jump %.2fx the sine's own  %s\n", knob < knobCount ? names[(size_t) knob] : "all", toneHz, ratio, verdict (ratio < 2.0));
         }
 
     // 5. Cost while knobs move continuously.
@@ -681,7 +881,7 @@ int runTone (const juce::File& ampFile)
         for (int start = 0; start + 480 <= (int) buf.size(); start += 480)
         {
             const double v = 0.5 + 0.5 * std::sin (start * 1.0e-4);
-            stage.setTarget ({ v, 1.0 - v, v });
+            stage.setTarget ({ v, 1.0 - v, v, knobCount > 3 ? v : 0.0 });
             float* chans[] = { buf.data() + start };
             stage.process (chans, 1, 480);
         }
@@ -691,7 +891,7 @@ int runTone (const juce::File& ampFile)
 
     // What each knob does, relative to the default sound.
     std::printf ("\n  change in dB at     60   100   200   400   800  1.6k    3k    5k    8k\n");
-    for (size_t knob = 0; knob < 3; ++knob)
+    for (size_t knob = 0; knob < (size_t) knobCount; ++knob)
         for (double v : { 0.0, 0.25, 0.75, 1.0 })
         {
             auto k = ref;
@@ -1077,6 +1277,279 @@ int runVibrato (const juce::File& ampFile)
     return ok ? 0 : 1;
 }
 
+// ---- Channels ------------------------------------------------------------------------
+
+// For amps whose channels differ only in their voice (the AC30's are covered by runVibrato).
+int runChannels (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    if (amp.channels.size() < 2)
+    {
+        std::printf ("%s has one channel\n", amp.name.toRawUTF8());
+        return 0;
+    }
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    constexpr double fs = 48000.0;
+    const auto main = defaultSettings (amp);
+    auto play = [&] (std::vector<float> x, auto settingsAt)
+    {
+        AmpEngine engine;
+        engine.prepare (amp, fs, 1, settingsAt (0.0));
+        for (size_t start = 0; start + 480 <= x.size(); start += 480)
+        {
+            float* chans[] = { x.data() + start };
+            engine.process (chans, 1, 480, settingsAt (double (start) / fs));
+        }
+        return x;
+    };
+
+    // Clicks: switching every 0.25 s while a note is held.
+    for (double toneHz : { 110.0, 440.0 })
+    {
+        const double w = juce::MathConstants<double>::twoPi * toneHz / fs;
+        std::vector<float> x (48000 * 8);
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = float (0.1 * std::sin (w * double (i)));
+        x = play (x, [&] (double t) { auto s = main; s.channel = int (t / 0.25) % (int) amp.channels.size(); return s; });
+        double peak = 0, worst = 0;
+        for (size_t i = 4800; i + 2 < x.size(); ++i)
+        {
+            peak = std::max (peak, std::abs (double (x[i])));
+            worst = std::max (worst, std::abs (double (x[i + 2]) - 2.0 * x[i + 1] + x[i]));
+        }
+        const double ratio = worst / (peak * w * w);
+        std::printf ("  clicks   %3.0f Hz sine: switching channels %.2fx the sine's own  %s\n", toneHz, ratio, verdict (ratio < 2.0));
+    }
+
+    // Each channel through the engine plays its own voice, about as loud as the first.
+    std::vector<float> riff;
+    for (double f0 : { 82.4, 110.0, 146.8, 196.0, 246.9, 329.6, 440.0, 659.3 })
+    {
+        const auto note = pluck (f0, -12.0, fs, 1.0);
+        riff.insert (riff.end(), note.begin(), note.end());
+    }
+    double reference = 0;
+    for (size_t c = 0; c < amp.channels.size(); ++c)
+    {
+        auto s = main;
+        s.channel = (int) c;
+        constexpr int order = 17;
+        std::vector<float> impulse (size_t (1 << order), 0.0f);
+        impulse[0] = 1.0f;
+        const auto& voice = amp.voices[amp.channels[c].voice];
+        const auto e = compareSpectrum (spectrumDb (play (impulse, [s] (double) { return s; }), order), fs, order,
+                                        [&] (double hz) { return analogMagnitudeDb (voice, hz); });
+        double sum = 0;
+        for (auto v : play (riff, [s] (double) { return s; })) sum += double (v) * v;
+        const double level = 10.0 * std::log10 (sum / double (riff.size()));
+        if (c == 0) reference = level;
+        std::printf ("  channel  %-8s vs its voice: max %+.3f dB at %.0f Hz  %s;  level %+.1f dB RMS re %s  %s\n", amp.channels[c].name.toRawUTF8(), e.maxDb, e.atHz,
+                     verdict (std::abs (e.maxDb) <= toleranceDb), level - reference, amp.channels[0].name.toRawUTF8(), verdict (std::abs (level - reference) < 2.0));
+    }
+
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
+// ---- Speakers ------------------------------------------------------------------------
+
+int runSpeakers (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    if (amp.speakers.size() < 2)
+    {
+        std::printf ("%s has no choice of speakers\n", amp.name.toRawUTF8());
+        return 0;
+    }
+
+    auto play = [] (const AmpModel& model, double fs, std::vector<float> x, auto settingsAt)
+    {
+        AmpEngine engine;
+        engine.prepare (model, fs, 1, settingsAt (0.0));
+        for (size_t start = 0; start < x.size(); start += 480)
+        {
+            float* chans[] = { x.data() + start };
+            engine.process (chans, 1, (int) std::min<size_t> (480, x.size() - start), settingsAt (double (start) / fs));
+        }
+        return x;
+    };
+    std::vector<float> riff;
+    for (double f0 : { 82.4, 110.0, 146.8, 196.0, 246.9, 329.6, 440.0, 659.3 })
+    {
+        const auto note = pluck (f0, -12.0, 48000.0, 1.0);
+        riff.insert (riff.end(), note.begin(), note.end());
+    }
+    // Weighted for loudness (about the shelf of K-weighting), since that's what the speakers
+    // are levelled by: one with less bass and more treble has less plain RMS for the same loudness.
+    auto level = [] (const std::vector<float>& y)
+    {
+        constexpr double zero = 1.0 / (juce::MathConstants<double>::twoPi * 1200.0);
+        Cascade weighting;
+        weighting.setSections ({ matchSection ({ 0.0, zero, 1.0, 0.0, zero / 1.585, 1.0, 1500.0 }, 48000.0) }, 1.0);
+        double sum = 0;
+        for (auto v : y) sum += juce::square (weighting.processSample (v));
+        return 10.0 * std::log10 (sum / double (y.size()));
+    };
+
+    // 1. The speaker the amp was recorded with: not a bit different from an amp without the choice.
+    {
+        auto without = amp;
+        without.speakers.resize (1);
+        const auto still = [&] (double) { return defaultSettings (amp); };
+        const auto a = play (amp, 48000.0, riff, still), b = play (without, 48000.0, riff, still);
+        bool same = true;
+        for (size_t i = 0; i < a.size(); ++i)
+            same = same && juce::exactlyEqual (a[i], b[i]);
+        std::printf ("  default  %s is bit-for-bit the recorded amp  %s\n", amp.speakers[0].name.toRawUTF8(), verdict (same));
+    }
+
+    for (size_t sp = 1; sp < amp.speakers.size(); ++sp)
+    {
+        const auto& speaker = amp.speakers[sp];
+        // 2. The sound through it against the voice plus its curve, at every rate.
+        for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0 })
+        {
+            constexpr int order = 17;
+            auto s = defaultSettings (amp);
+            s.speaker = (int) sp;
+            std::vector<float> x (size_t (1 << order), 0.0f);
+            x[0] = 1.0f;
+            const auto e = compareSpectrum (spectrumDb (play (amp, fs, x, [&] (double) { return s; }), order), fs, order,
+                                            [&] (double hz) { return analogMagnitudeDb (amp.mainVoice(), hz) + analogMagnitudeDb (speaker.change, hz); });
+            std::printf ("  response %s %5.1f kHz: max %+.3f dB at %.0f Hz  %s\n", speaker.name.toRawUTF8(), fs / 1000.0, e.maxDb, e.atHz,
+                         verdict (std::abs (e.maxDb) <= toleranceDb));
+        }
+
+        // 3. Loudness of plucked notes, on every channel.
+        for (size_t c = 0; c < amp.channels.size(); ++c)
+        {
+            auto s = defaultSettings (amp);
+            s.channel = (int) c;
+            s.vibrato.mode = VibratoMode::off;
+            auto swapped = s;
+            swapped.speaker = (int) sp;
+            const double change = level (play (amp, 48000.0, riff, [&] (double) { return swapped; })) - level (play (amp, 48000.0, riff, [&] (double) { return s; }));
+            std::printf ("  level    %s on %-10s %+.2f dB loudness re %s  %s\n", speaker.name.toRawUTF8(), amp.channels[c].name.toRawUTF8(), change,
+                         amp.speakers[0].name.toRawUTF8(), verdict (std::abs (change) < 1.0));
+        }
+    }
+
+    // 4. Clicks when switching under a held note.
+    for (double toneHz : { 110.0, 440.0, 2500.0 })
+    {
+        std::vector<float> x (48000 * 4);
+        const double step = juce::MathConstants<double>::twoPi * toneHz / 48000.0;
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = float (0.1 * std::sin (step * double (i)));
+        x = play (amp, 48000.0, x, [&] (double t) { auto s = defaultSettings (amp); s.speaker = int (t / 0.25) % (int) amp.speakers.size(); return s; });
+        double peak = 0, worst = 0;
+        for (size_t i = 4800; i + 2 < x.size(); ++i)
+        {
+            peak = std::max (peak, std::abs (double (x[i])));
+            worst = std::max (worst, std::abs (double (x[i + 2]) - 2.0 * x[i + 1] + x[i]));
+        }
+        const double ratio = worst / (peak * step * step);
+        std::printf ("  clicks   switching speakers, %4.0f Hz sine: worst jump %.2fx the sine's own  %s\n", toneHz, ratio, verdict (ratio < 2.0));
+    }
+
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
+// ---- Treble roll-off -----------------------------------------------------------------
+
+int runRollOff (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    constexpr double fs = 48000.0;
+    constexpr int order = 17;
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    auto play = [&amp] (std::vector<float> x, auto settingsAt)
+    {
+        AmpEngine engine;
+        engine.prepare (amp, fs, 1, settingsAt (0.0));
+        for (size_t start = 0; start < x.size(); start += 480)
+        {
+            float* chans[] = { x.data() + start };
+            engine.process (chans, 1, (int) std::min<size_t> (480, x.size() - start), settingsAt (double (start) / fs));
+        }
+        return x;
+    };
+
+    const auto recorded = defaultSettings (amp);
+    for (size_t c = 0; c < amp.channels.size(); ++c)
+    {
+        const auto& voice = amp.voiceOf ((int) c);
+        const auto open = designVoice (withoutRollOff (withoutCuts (voice)), fs), full = designVoice (withoutCuts (voice), fs);
+        for (auto [hz, slope] : { std::pair { 3000.0, recorded.highCutSlope }, std::pair { recorded.highCutHz, recorded.highCutSlope },
+                                  std::pair { 14000.0, recorded.highCutSlope }, std::pair { highCutMaxHz, recorded.highCutSlope },
+                                  std::pair { recorded.highCutHz, 0 } })
+        {
+            auto s = recorded;
+            s.channel = (int) c;
+            s.vibrato.mode = VibratoMode::off;
+            s.highCutHz = hz;
+            s.highCutSlope = slope;
+            const auto curve = designEqCurve (amp, s, fs);
+            // Swept there from the recorded settings, on a held silence, then measured.
+            std::vector<float> x (size_t (48000 + (1 << order)), 0.0f);
+            x[48000] = 1.0f;
+            auto y = play (x, [&] (double t) { auto at = s; if (t < 0.1) { at.highCutHz = recorded.highCutHz; at.highCutSlope = recorded.highCutSlope; } return at; });
+            y.erase (y.begin(), y.begin() + 48000);
+            const auto e = compareSpectrum (spectrumDb (y, order), fs, order, [&] (double f) { return digitalMagnitudeDb (curve, f, fs) + voice.outputGainDb; });
+            std::printf ("  %-8s High Cut %5.0f Hz %2d dB/oct:", amp.channels[c].name.toRawUTF8(), hz, slope);
+            for (double f : { 1000.0, 2500.0, 5000.0, 7000.0, 10000.0, 14000.0 })
+                std::printf ("  %.1fk %+5.1f", f / 1000.0, digitalMagnitudeDb (curve, f, fs));
+            std::printf ("  EQ view vs sound %+.4f dB  %s\n", e.maxDb, verdict (std::abs (e.maxDb) < 0.01));
+
+            // At either end it's exactly the voice with, or without, its roll-off.
+            const double amount = rollOffAmount (hz, slope, recorded.highCutHz);
+            if (amount > 0.0 && amount < 1.0)
+                continue;
+            const auto* lc = findCut (amp.mainVoice(), BandType::lowCut);
+            const auto* hc = findCut (amp.mainVoice(), BandType::highCut);
+            const auto low = designCut (BandType::lowCut, s.lowCutHz, s.lowCutSlope, lc != nullptr ? lc->q : 1.0, fs);
+            const auto high = designCut (BandType::highCut, hz, slope, hc != nullptr ? hc->q : 1.0, fs);
+            double worst = 0;
+            for (double f = 100.0; f < 16000.0; f *= 1.05)
+                worst = std::max (worst, std::abs (digitalMagnitudeDb (curve, f, fs) - digitalMagnitudeDb (amount > 0.0 ? full : open, f, fs)
+                                                   - digitalMagnitudeDb (low, f, fs) - digitalMagnitudeDb (high, f, fs)));
+            if (! amp.channels[c].vibrato)
+                std::printf ("           is the voice %s its roll-off, within %.4f dB  %s\n", amount > 0.0 ? "with" : "without", worst, verdict (worst < 0.001));
+        }
+
+        for (double toneHz : { 440.0, 2500.0, 7000.0 })
+        {
+            std::vector<float> x (48000 * 4);
+            const double step = juce::MathConstants<double>::twoPi * toneHz / fs;
+            for (size_t i = 0; i < x.size(); ++i)
+                x[i] = float (0.1 * std::sin (step * double (i)));
+            x = play (x, [&] (double t)
+            {
+                auto s = recorded;
+                s.channel = (int) c;
+                s.vibrato.mode = VibratoMode::off;
+                s.highCutHz = int (t / 0.25) % 2 == 0 ? recorded.highCutHz : highCutMaxHz;
+                return s;
+            });
+            double peak = 0, worst = 0;
+            for (size_t i = 4800; i + 2 < x.size(); ++i)
+            {
+                peak = std::max (peak, std::abs (double (x[i])));
+                worst = std::max (worst, std::abs (double (x[i + 2]) - 2.0 * x[i + 1] + x[i]));
+            }
+            const double ratio = worst / (peak * step * step);
+            std::printf ("  clicks   %-8s High Cut jumping, %4.0f Hz sine: worst jump %.2fx the sine's own  %s\n", amp.channels[c].name.toRawUTF8(), toneHz, ratio, verdict (ratio < 2.0));
+        }
+    }
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
 // ---- Whole signal path ---------------------------------------------------------------
 
 int runEngine (const juce::StringArray& ampPaths)
@@ -1118,9 +1591,11 @@ int runEngine (const juce::StringArray& ampPaths)
         {
             constexpr double fs = 48000.0;
             AmpSettings s;
+            s.speaker = (int) amp.speakers.size() - 1;
             s.channel = (int) channel;
             s.vibrato.mode = VibratoMode::off;
-            s.tone = { 0.8, 0.3, 0.6 };
+            s.tone = { 0.8, 0.3, 0.6, toneKnobCount (amp.toneCircuit) > 3 ? 0.7 : 0.0 };
+            s.bright = s.contour = true; // ignored by amps without the switch
             s.lowCutHz = 90.0;    s.lowCutSlope = 12;
             s.highCutHz = 7000.0; s.highCutSlope = 24;
             AmpEngine engine;
@@ -1428,6 +1903,9 @@ int main (int argc, char** argv)
         if (args[0] == "tone" && args.size() == 2)    return runTone (file (args[1]));
         if (args[0] == "artifacts" && args.size() == 2) return runArtifacts (file (args[1]));
         if (args[0] == "vibrato" && args.size() == 2) return runVibrato (file (args[1]));
+        if (args[0] == "channels" && args.size() == 2) return runChannels (file (args[1]));
+        if (args[0] == "speakers" && args.size() == 2) return runSpeakers (file (args[1]));
+        if (args[0] == "rolloff" && args.size() == 2) return runRollOff (file (args[1]));
         if (args[0] == "engine" && args.size() >= 2) { args.remove (0); return runEngine (args); }
         if (args[0] == "diff" && args.size() == 3)    return runDiff (file (args[1]), file (args[2]));
         if (args[0] == "fitbounce" && args.size() == 5) return runFitBounce (file (args[1]), file (args[2]), args[3], args[4].getIntValue());
@@ -1444,6 +1922,6 @@ int main (int argc, char** argv)
 
     std::fprintf (stderr, "usage:\n  AmpTool test AMP.json\n  AmpTool reduce AMP.json VOICE MAX_BANDS\n"
                           "  AmpTool impulse OUT.wav SAMPLE_RATE\n  AmpTool compare BOUNCE.wav AMP.json VOICE\n"
-                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool vibrato AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
+                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool vibrato AMP.json\n  AmpTool channels AMP.json\n  AmpTool speakers AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
     return 2;
 }

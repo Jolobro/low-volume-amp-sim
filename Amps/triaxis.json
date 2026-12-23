@@ -1,0 +1,1043 @@
+{
+  "id": "triaxis",
+  "name": "Mesa TriAxis",
+  "order": 5,
+  "look": "rackPanel",
+  "cones": 2,
+  "tone": {
+    "circuit": "triaxis",
+    "reference": {
+      "treble": 5.0,
+      "middle": 5.0,
+      "bass": 5.0,
+      "presence": 5.0
+    },
+    "note": "Nominal positions (0-10) that reproduce the voice curve exactly. Component values are from Mesa's TriAxis drawing (Rhythm Green), except the controls' own resistances, which it doesn't give, and are in Source/ToneStack.cpp."
+  },
+  "artifacts": {
+    "sagDb": 1.4,
+    "bloomDb": 0.6,
+    "lowGiveDb": 1.1,
+    "softenDb": 2.5,
+    "note": "dB with the knob at 10. Six output tubes a side, a solid state rectifier and very large supply capacitors: the stiffest of the tube amps. An estimate, to be tuned by ear."
+  },
+  "speakers": [
+    {
+      "name": "G12M-70",
+      "from": "TriAxis"
+    },
+    {
+      "name": "G12T-75",
+      "from": "TriAxis",
+      "source": "G12T-75 minus G12M-70, from Celestion's published responses (Tools/derive_triaxis.py)",
+      "outputGainDb": 0.98,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 61.3115,
+          "q": 4,
+          "gain": 5.58353,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 96.7799,
+          "q": 1.80035,
+          "gain": -4.7881,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 381.9875,
+          "q": 4,
+          "gain": -1.34775,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 540.7584,
+          "q": 1.77663,
+          "gain": 1.83756,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 317.2113,
+          "q": 0.45013,
+          "gain": 1.10231,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4778.7991,
+          "q": 1.26504,
+          "gain": -2.82246,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1764.4616,
+          "q": 1.92465,
+          "gain": -5.02518,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3236.3654,
+          "q": 3.48538,
+          "gain": 5.35972,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5591.9643,
+          "q": 4,
+          "gain": 9.27192,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 146.0706,
+          "q": 2.49003,
+          "gain": 1.4612,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Vintage 30",
+      "from": "Trem-O-Verb",
+      "source": "Vintage 30 minus G12M-70, from Celestion's published responses (Tools/derive_triaxis.py)",
+      "outputGainDb": -6.77,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 65.7861,
+          "q": 2.9601,
+          "gain": 6.788,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 41.1433,
+          "q": 1.86244,
+          "gain": 10.72017,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6655.0639,
+          "q": 0.25076,
+          "gain": 5.75368,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1465.3406,
+          "q": 4,
+          "gain": 2.96443,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 221.5393,
+          "q": 1.4571,
+          "gain": 8.03294,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 601.5663,
+          "q": 1.20701,
+          "gain": 6.00526,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2376.9545,
+          "q": 1.24753,
+          "gain": -7.00465,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3480.2307,
+          "q": 4,
+          "gain": 4.58921,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7620.0083,
+          "q": 2.34031,
+          "gain": -5.80688,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3755.4121,
+          "q": 0.19833,
+          "gain": 4.15858,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Greenbacks",
+      "from": "AC30, Bluesbreaker",
+      "source": "Greenbacks minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.98,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 65.8879,
+          "q": 4,
+          "gain": 3.72817,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 361.2559,
+          "q": 0.54128,
+          "gain": 1.18977,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 383.1813,
+          "q": 3.25764,
+          "gain": -3.12357,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1347.6387,
+          "q": 4,
+          "gain": 1.92415,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 115.1571,
+          "q": 2.13101,
+          "gain": -3.69373,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 2.38346,
+          "gain": 2.03261,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2825.3651,
+          "q": 3.63415,
+          "gain": -5.60686,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1626.8232,
+          "q": 1.76558,
+          "gain": -6.08581,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3377.0252,
+          "q": 3.96089,
+          "gain": 6.34009,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7364.1135,
+          "q": 2.28728,
+          "gain": -5.6199,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5593.7938,
+          "q": 4,
+          "gain": 4.48129,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue",
+      "from": "AC30",
+      "source": "Alnico Blue minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": 0.25,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 63.9871,
+          "q": 0.85942,
+          "gain": 6.54506,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3650.1886,
+          "q": 4,
+          "gain": 4.58324,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 917.8657,
+          "q": 2.39555,
+          "gain": 2.52782,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 580.0485,
+          "q": 2.74174,
+          "gain": 3.33962,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 105.6567,
+          "q": 1.72602,
+          "gain": -5.99326,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 239.6729,
+          "q": 1.70377,
+          "gain": 3.66725,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3254.4956,
+          "q": 1.64688,
+          "gain": -2.85033,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1555.3434,
+          "q": 2.71301,
+          "gain": -3.53725,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5689.4942,
+          "q": 3.23973,
+          "gain": 8.91701,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6808.2446,
+          "q": 2.2742,
+          "gain": -4.52649,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 369.9819,
+          "q": 0.65615,
+          "gain": -1.99652,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12K",
+      "from": "Twin, Deluxe",
+      "source": "Jensen C12K minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": -1.08,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 11023.2353,
+          "q": 1.84481,
+          "gain": 1.69047,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 990.9423,
+          "q": 1.28755,
+          "gain": -2.14877,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 156.2328,
+          "q": 2.63486,
+          "gain": 2.97984,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 267.8884,
+          "q": 1.30909,
+          "gain": 2.94177,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1226.9389,
+          "q": 0.30944,
+          "gain": 1.1823,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 642.2248,
+          "q": 2.52761,
+          "gain": 1.38242,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1351.2918,
+          "q": 3.85916,
+          "gain": 4.55105,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7673.3956,
+          "q": 2.0362,
+          "gain": -6.89558,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4536.7139,
+          "q": 4,
+          "gain": -3.91712,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2207.2964,
+          "q": 2.03105,
+          "gain": -5.09197,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 4,
+          "gain": 1.39413,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12N",
+      "from": "Twin",
+      "source": "Jensen C12N minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.77,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 3428.5472,
+          "q": 4,
+          "gain": 3.8453,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 101.0921,
+          "q": 0.56127,
+          "gain": 1.23221,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 129.527,
+          "q": 0.71845,
+          "gain": 1.31898,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 344.2837,
+          "q": 1.06793,
+          "gain": 2.36134,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1196.8965,
+          "q": 4,
+          "gain": 5.8332,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 4,
+          "gain": 1.65587,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 119.8456,
+          "q": 0.70227,
+          "gain": 1.67142,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 229.9844,
+          "q": 0.14965,
+          "gain": -1.82243,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2871.8041,
+          "q": 4,
+          "gain": -3.47012,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 104.3488,
+          "q": 2.29347,
+          "gain": -2.63999,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6229.0746,
+          "q": 4,
+          "gain": 6.90799,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10398.9661,
+          "q": 4,
+          "gain": -1.12104,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen N12K",
+      "from": "Twin",
+      "source": "Jensen N12K minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.28,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 73.7594,
+          "q": 0.85809,
+          "gain": -1.77358,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 145.7063,
+          "q": 2.0074,
+          "gain": 3.41158,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 275.0254,
+          "q": 0.87222,
+          "gain": 2.12495,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1393.6465,
+          "q": 3.66151,
+          "gain": 5.50966,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4615.2572,
+          "q": 4,
+          "gain": -2.69974,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2061.1596,
+          "q": 1.03122,
+          "gain": -5.62103,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7554.2291,
+          "q": 2.55252,
+          "gain": -8.69761,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.58474,
+          "gain": 0.32612,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion V-Type",
+      "from": "Twin",
+      "source": "Celestion V-Type minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": 5.92,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 66.9912,
+          "q": 3.44177,
+          "gain": 4.85808,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.6896,
+          "q": 1.38077,
+          "gain": 3.22328,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 141.2506,
+          "q": 0.51609,
+          "gain": -9.56559,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1342.4106,
+          "q": 4,
+          "gain": -1.95441,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13961.5994,
+          "q": 1.42471,
+          "gain": 2.02904,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5743.2033,
+          "q": 0.42102,
+          "gain": -6.95248,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 200.5039,
+          "q": 1.62858,
+          "gain": 5.35478,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3531.5913,
+          "q": 3.80588,
+          "gain": 6.92842,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4535.859,
+          "q": 0.5204,
+          "gain": -6.91678,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5300.911,
+          "q": 3.22407,
+          "gain": 8.67663,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10632.5706,
+          "q": 2.28786,
+          "gain": 2.98806,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion A-Type",
+      "from": "DeVille",
+      "source": "Celestion A-Type minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.52,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 64.4644,
+          "q": 0.45423,
+          "gain": 8.7752,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 99.7315,
+          "q": 0.61048,
+          "gain": 0.45439,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 109.1042,
+          "q": 1.70729,
+          "gain": -8.86989,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3622.8079,
+          "q": 2.87664,
+          "gain": 5.36951,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3369.346,
+          "q": 0.28036,
+          "gain": 5.14718,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1062.6612,
+          "q": 2.4895,
+          "gain": -7.24232,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2197.099,
+          "q": 1.61133,
+          "gain": -11.81115,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6860.2631,
+          "q": 2.29229,
+          "gain": -5.09713,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5118.5279,
+          "q": 1.91429,
+          "gain": -8.43302,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1385.9123,
+          "q": 1.38035,
+          "gain": 7.15627,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fender Special Design",
+      "from": "Deluxe 85",
+      "source": "Fender Special Design minus G12M-70, from published responses, with Eminence's Legend 1258 standing in for Fender's (Tools/derive_all_speakers.py)",
+      "outputGainDb": 4.62,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 195.0632,
+          "q": 1.52879,
+          "gain": 2.70859,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 926.5453,
+          "q": 2.3439,
+          "gain": 1.92531,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 305.7447,
+          "q": 0.21777,
+          "gain": -5.66186,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10234.6489,
+          "q": 0.72885,
+          "gain": -4.34621,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 70.0271,
+          "q": 1.49631,
+          "gain": 3.98689,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4815.0135,
+          "q": 2.20378,
+          "gain": -5.84561,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 102.4102,
+          "q": 0.77982,
+          "gain": -3.63548,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Roland Heavy-Duty",
+      "from": "JC-40",
+      "source": "Roland Heavy-Duty minus G12M-70, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.14,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 199.0351,
+          "q": 1.04101,
+          "gain": 7.74703,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2096.689,
+          "q": 1.96278,
+          "gain": -5.55777,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 211.1237,
+          "q": 0.27705,
+          "gain": -10.48923,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 51.0191,
+          "q": 1.28918,
+          "gain": 5.9093,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 9794.1665,
+          "q": 0.84537,
+          "gain": -4.11164,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5845.6604,
+          "q": 1.83938,
+          "gain": 4.61762,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 884.0984,
+          "q": 0.28529,
+          "gain": 5.27141,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4048.142,
+          "q": 1.89107,
+          "gain": 3.03275,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Ampeg SVT 8x10",
+      "from": "GK 800RB",
+      "source": "Ampeg SVT 8x10 minus G12M-70, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": 8.16,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 2448.4795,
+          "q": 1.38886,
+          "gain": -5.31195,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 109.7957,
+          "q": 1.4667,
+          "gain": -5.07198,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3208.0699,
+          "q": 0.8556,
+          "gain": -3.79998,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 664.1695,
+          "q": 1.27494,
+          "gain": -5.57344,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1914.2331,
+          "q": 1.98183,
+          "gain": -5.32123,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7405.473,
+          "q": 1.72475,
+          "gain": -7.44305,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 291.3622,
+          "q": 0.48965,
+          "gain": -3.16435,
+          "slope": 12
+        }
+      ]
+    }
+  ],
+  "voices": {
+    "refined": {
+      "source": "RE20 Deluxe Vib.ffp + the differences between Mesa's TriAxis (Rhythm Green) and Strategy with Celestion G12M-70s and Fender's AB763 Deluxe Reverb (Tools/derive_triaxis.py)",
+      "outputGainDb": -6.45,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 97.4811,
+          "q": 1.0,
+          "slope": 18
+        },
+        {
+          "type": "highCut",
+          "freq": 4831.471,
+          "q": 1.0,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 44.6848,
+          "q": 0.58219,
+          "gain": 6.3215,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 70.5371,
+          "q": 1.13778,
+          "gain": 1.12366,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 97.8693,
+          "q": 2.79578,
+          "gain": 5.59603,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 475.0797,
+          "q": 2.67812,
+          "gain": -0.90838,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5485.2857,
+          "q": 4,
+          "gain": -3.44118,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 129.4129,
+          "q": 0.98615,
+          "gain": -4.60294,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 122.7981,
+          "q": 4,
+          "gain": 3.6545,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4654.3238,
+          "q": 2.77389,
+          "gain": 6.23378,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2043.6219,
+          "q": 4,
+          "gain": 7.18341,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2719.6107,
+          "q": 3.37406,
+          "gain": 6.7305,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 11834.5764,
+          "q": 0.47339,
+          "gain": 4.44168,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 12538.5895,
+          "q": 0.44665,
+          "gain": 5.09923,
+          "slope": 12
+        }
+      ],
+      "note": "Not a recording of a TriAxis: a recording of a Deluxe Reverb, changed by the circuit and speaker differences. The treble roll-off is all in the high cut, so the High Cut knob can open it."
+    }
+  }
+}

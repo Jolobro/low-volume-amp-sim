@@ -10,8 +10,11 @@ namespace lvas
 struct AmpSettings
 {
     int channel = 0; // which input
+    int speaker = 0; // which of the amp's speakers
     VibratoSettings vibrato; // heard on the Vibrato channel only
     ToneKnobs tone {};
+    bool bright = false; // only amps with a Bright switch
+    bool contour = false; // likewise
     double artifacts = 0.0;     // 0 to 1
     double sensitivityDb = 0.0; // shifts the level Artifacts reacts to
     double lowCutHz = 80.0, highCutHz = 12000.0;
@@ -19,17 +22,24 @@ struct AmpSettings
     double volume = 1.0; // Master, as a linear gain
 };
 
+// The top of the High Cut knob.
+constexpr double highCutMaxHz = 20000.0;
+
+// How much of the voice's own treble roll-off (its rollOff bells) is left: all of it up
+// to the recorded cut, fading to none with High Cut at the top of its range or off.
+double rollOffAmount (double highCutHz, int highCutSlope, double recordedHighCutHz) noexcept;
+
 // Every filter in an amp's path at these settings: tone controls, voice and cuts,
 // exactly as the audio runs through them. Leaves out plain level (the voice's
-// output gain and Master) and what keeps moving: Artifacts and the vibrato.
+// output gain and Master, but not a speaker's, so speakers can be compared) and what keeps moving: Artifacts and the vibrato.
 std::vector<Biquad> designEqCurve (const AmpModel&, const AmpSettings&, double sampleRate);
 
 // An amp as it was recorded: tone knobs at their reference and the main voice's own
-// cuts.
+// cuts, through the speaker it was recorded with.
 AmpSettings defaultSettings (const AmpModel&);
 
 // One amp's whole signal path: vibrato circuit (on that channel only), tone controls,
-// Artifacts, the channel's voice, then Low Cut and High Cut, then Master volume.
+// Artifacts, the channel's voice, the speaker's change to it, then Low Cut and High Cut, then Master volume.
 class AmpEngine
 {
 public:
@@ -48,18 +58,42 @@ private:
     double sampleRate = 48000.0;
     int channelCount = 1; // audio channels
     std::vector<AmpChannel> inputs;
-    double lowCutQ = 1.0, highCutQ = 1.0;
+    double lowCutQ = 1.0, highCutQ = 1.0, recordedHighCutHz = highCutMaxHz;
 
     ToneStage tone;
+    bool brightSwitch = false, contourSwitch = false;
+    SwitchStage bright, contour;
     ArtifactsStage artifacts;
     VibratoStage vibrato;
-    // Every voice always runs, so switching can crossfade without clicks.
-    struct RunningVoice
+    // A set of curves to choose from, with a crossfade when switching. Only the one in
+    // use runs, and during a fade those fading out.
+    class CurveBank
     {
-        std::vector<Cascade> chains; // one per audio channel
-        juce::SmoothedValue<double> mix;
+    public:
+        void prepare (const std::vector<Voice>&, double sampleRate, int numChannels, size_t selected, double rollOff = 1.0);
+        void restart (size_t selected, double rollOff = 1.0);
+        void setRollOff (double amount) noexcept { rollOff.setTargetValue (amount); }
+        void select (size_t) noexcept;
+        void processFrame (std::array<double, 2>&, int numChannels) noexcept; // one sample of each channel
+
+    private:
+        struct Curve
+        {
+            std::vector<Cascade> chains;   // one per audio channel
+            Voice voice;                   // for its rollOff bells
+            std::vector<Cascade> rollOffs; // likewise; empty if it has no such bells
+            juce::SmoothedValue<double> mix;
+            bool idle = false; // silent, so not worth running
+        };
+        void wake (Curve&) noexcept; // from silence, at the current roll-off
+        void moveRollOff() noexcept;
+
+        std::vector<Curve> curves;
+        double sampleRate = 48000.0;
+        juce::SmoothedValue<double> rollOff { 1.0 };
+        int untilUpdate = 0; // samples
     };
-    std::vector<RunningVoice> voices;
+    CurveBank voices, speakers;
     // Two one-pole smoothers in series, so the level moves without a corner.
     double volumeA = 1.0, volume = 1.0, volumeCoeff = 1.0;
     CutFilter lowCut { BandType::lowCut }, highCut { BandType::highCut };

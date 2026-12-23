@@ -74,3 +74,10 @@ target_link_libraries(AmpTool
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
+
+# ---- PluginTest: the plugin's parameters, amp switching and saving ----
+# Links the plugin's own code, so it's built with the plugin's own settings.
+add_executable(PluginTest Tests/PluginTest.cpp)
+target_include_directories(PluginTest PRIVATE $<TARGET_PROPERTY:LowVolumeAmpSim,INCLUDE_DIRECTORIES>)
+target_compile_definitions(PluginTest PRIVATE $<TARGET_PROPERTY:LowVolumeAmpSim,COMPILE_DEFINITIONS>)
+target_link_libraries(PluginTest PRIVATE LowVolumeAmpSim)
