@@ -36,7 +36,10 @@ jobs:
           cmake --build build --config Release --parallel
 
       - name: Test
-        run: ctest --test-dir build -C Release -j 4 --output-on-failure -E '^(artifacts|rolloff|channels|speakers)\.'
+        run: |
+          ctest --test-dir build -C Release -j 4 -E '^(artifacts|rolloff|channels|speakers)\.' && exit
+          echo "Again, one at a time: some checks have a time limit, and the others slow them down."
+          ctest --test-dir build -C Release --rerun-failed --output-on-failure
 
       # Some amps are still being voiced and miss these checks on the Mac too, so they're
       # only reported. Move a check up into Test once every amp passes it.
@@ -63,6 +66,22 @@ jobs:
           echo "It stopped with code $?. Again, in the debugger, to see where:"
           "/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe" -lines -g -G -c "kp 60; q" build/Release/PluginTest.exe images build/windows-images
           exit 1
+
+      - name: Compare speeds # temporary
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          powershell -Command '(Get-CimInstance Win32_Processor).Name'
+          cp build/AmpTool_artefacts/Release/AmpTool.exe plain.exe
+          cmake -B build -DAMPTOOL_LTO=ON > /dev/null
+          cmake --build build --config Release --target AmpTool > /dev/null
+          cp build/AmpTool_artefacts/Release/AmpTool.exe lto.exe
+          for go in 1 2; do for tool in plain lto; do
+            echo "== $tool, go $go"
+            ./$tool.exe engine Amps/ac30.json Amps/hiwatt.json Amps/twin.json Amps/jcm800.json | grep CPU || true
+            for amp in hiwatt or120 ac30; do echo "tone $amp $(./$tool.exe tone Amps/$amp.json | grep CPU)"; done
+            for amp in hiwatt ac30; do echo "drive $amp $(./$tool.exe drive Amps/$amp.json | grep CPU:)"; done
+          done; done
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

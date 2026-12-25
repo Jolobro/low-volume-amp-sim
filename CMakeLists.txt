@@ -93,12 +93,20 @@ target_link_libraries(AmpTool
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
+option(AMPTOOL_LTO "Build AmpTool with whole-program optimisation, to compare its speed" OFF)
+if(AMPTOOL_LTO)
+    target_link_libraries(AmpTool PRIVATE juce::juce_recommended_lto_flags)
+endif()
+
 # ---- PluginTest: the plugin's parameters, amp switching and saving ----
 # Links the plugin's own code, so it's built with the plugin's own settings.
 add_executable(PluginTest Tests/PluginTest.cpp)
 target_include_directories(PluginTest PRIVATE $<TARGET_PROPERTY:LowVolumeAmpSim,INCLUDE_DIRECTORIES>)
 target_compile_definitions(PluginTest PRIVATE $<TARGET_PROPERTY:LowVolumeAmpSim,COMPILE_DEFINITIONS>)
 target_link_libraries(PluginTest PRIVATE LowVolumeAmpSim)
+if(MSVC) # it keeps whole plugins on the stack, which is 8 MB on the Mac but 1 MB here
+    target_link_options(PluginTest PRIVATE /STACK:8388608)
+endif()
 
 # ---- Tests: "ctest --test-dir build -C Release -j 6" runs every check, named CHECK.AMP ----
 enable_testing()

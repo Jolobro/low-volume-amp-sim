@@ -2447,6 +2447,7 @@ int runSections (const juce::File& ampFile, const juce::String& key, double fs)
 
 int main (int argc, char** argv)
 {
+    const juce::ScopedNoDenormals noDenormals; // as in the plugin: they're very slow on Intel and AMD
     juce::StringArray args;
     for (int i = 1; i < argc; ++i)
         args.add (juce::String::fromUTF8 (argv[i]));
