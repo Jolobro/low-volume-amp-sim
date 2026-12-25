@@ -34,19 +34,24 @@ jobs:
           cmake --build build --config Release --parallel
 
       - name: Test
+        run: ctest --test-dir build -C Release -j 4 --no-tests=error --output-on-failure -E '^(tone|artifacts|rolloff|channels|speakers)\.'
+
+      # These have a CPU limit, and running side by side slows them down, so any that fail get
+      # a second go alone. By name: ctest's own --rerun-failed picks the wrong ones after -R.
+      - name: Test the tone controls
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          ctest --test-dir build -C Release -j 4 -E '^(artifacts|rolloff|channels|speakers)\.' && exit
-          echo "Again, one at a time: some checks have a time limit, and the others slow them down."
-          ctest --test-dir build -C Release --rerun-failed --output-on-failure
+          ctest --test-dir build -C Release -j 4 --no-tests=error -R '^tone\.' && exit
+          failed=$(sed 's/^[0-9]*://' build/Testing/Temporary/LastTestsFailed.log | tr -d '\r' | paste -sd '|' -)
+          echo "Again, alone: $failed"
+          ctest --test-dir build -C Release --no-tests=error --output-on-failure -R "^($failed)\$"
 
       # Some amps are still being voiced and miss these checks on the Mac too, so they're
       # only reported. Move a check up into Test once every amp passes it.
       - name: Test the voicing (reported only)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
-        run: |
-          cp build/Testing/Temporary/LastTest.log build/windows-tests.log
-          ctest --test-dir build -C Release -j 4 --output-on-failure -R '^(artifacts|rolloff|channels|speakers)\.'
+        run: ctest --test-dir build -C Release -j 4 --output-on-failure -R '^(artifacts|rolloff|channels|speakers)\.'
 
       # What auval is to the Audio Unit.
       - name: Validate the VST3
@@ -76,5 +81,4 @@ jobs:
           name: Test results
           path: |
             build/windows-images
-            build/windows-tests.log
             build/Testing/Temporary/LastTest.log
