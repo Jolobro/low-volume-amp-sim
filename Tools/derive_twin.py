@@ -110,9 +110,11 @@ def bright_db(f, farads, volume=0.5):
 # ---- Speakers ----------------------------------------------------------------------
 
 def coil(f, p):
-    """Impedance of an 8 ohm speaker: coil resistance, cone resonance, and a lossy inductance."""
-    re, res, fs, qms, k, n = p
-    return re + res / (1 + 1j * qms * (f / fs - fs / f)) + k * (1j * f / 1000) ** n
+    """Impedance of an 8 ohm speaker: coil resistance, cone resonance, and a lossy inductance. Two more
+    numbers are the ohms and farads of any horns beside it."""
+    re, res, fs, qms, k, n, *horns = p
+    z = re + res / (1 + 1j * qms * (f / fs - fs / f)) + k * (1j * f / 1000) ** n
+    return par(z, horns[0] + 1 / (2j * math.pi * f * horns[1])) if horns else z
 
 
 def fit_coil(freqs, ohms, start):
@@ -159,7 +161,7 @@ def load_speakers():
         return values[i] + (values[i + 1] - values[i]) * (x - i)
 
     out = {}
-    for name in ("Jensen C12N", "Jensen C12K", "Jensen N12K"):
+    for name in ("Jensen C12N", "Jensen C12K", "Jensen N12K", "Jensen C8R"):
         coil_fit, error = fit_coil(grid, jensen[name]["ohms"], [6.3, 40, 113, 7, 6, 0.65])
         print(f"{name} impedance fit: Re {coil_fit[0]:.2f}, peak +{coil_fit[1]:.0f} ohms at {coil_fit[2]:.0f} Hz, "
               f"Q {coil_fit[3]:.1f}, rms error {100 * error:.1f}%")

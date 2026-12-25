@@ -8,10 +8,10 @@ The plugin is an Audio Unit for Logic Pro that recreates clean amps miked at the
 
 Design principles:
 
-- **No clipping anywhere.** Every stage is either a linear filter or a slow, level-dependent gain change.
+- **No clipping unless Drive is up.** With Drive at 0, where every amp starts, each stage is either a linear filter or a slow, level-dependent gain change. (Until 2026-12-24 nothing in the plugin could distort.)
 - **The voice curve is the ground truth.** With the tone controls at the reference setting, the plugin must match the voice curve exactly.
 - **Controls copy the real amp.** Each amp shows the tone controls its real panel has (for example, Cut on the Vox), plus a shared set of plugin controls.
-- **Shared controls on every amp:** Artifacts, Master Volume, Low Cut and High Cut. (The Real / Refined switch was removed on 2026-12-16: only the Refined curve is used.)
+- **Shared controls on every amp:** Drive, Artifacts, Master Volume, Low Cut and High Cut. (The Real / Refined switch was removed on 2026-12-16: only the Refined curve is used.)
 - **Owned amps are measured; other amps are approximated.** Amps the user doesn't own get voice curves built from published speaker and mic data, then tuned by ear.
 
 ## Signal flow
@@ -21,6 +21,7 @@ Audio passes through six stages in the same order as a real amp, speaker and mic
 1. **Input trim and meter.** Sets the guitar level the Artifacts stage reacts to. Calibrated so a typical DI peaks around -12 dBFS.
 2. **Tone-control delta.** The modeled tone stack's response at the current knob settings, divided by its response at the reference setting. Neutral (flat) when the knobs are at the reference.
 3. **Artifacts.** Sag, bloom, low-end give and transient softening. It sits after the tone stack, where the real power section sits.
+   With Drive up, the amp's own stages run around the tone controls, before this (see Drive).
 4. **Voice curve.** The amp's speaker + mic + room voice from the Pro-Q curve, for the selected input channel, then the change made by the selected speakers.
 5. **Low Cut and High Cut.** User filters with variable slope (Off, 6–48 dB/oct). They replace the voice curve's own cuts rather than stacking on them, and default to the Refined voice's cut settings, so the default sound is still exactly the curve. (Added early, during Phase 2.)
 6. **Master Volume.** Output level only.
@@ -43,6 +44,17 @@ Version 1 ships the four owned amps. Each one shows only the tone controls its r
 | Mesa/Boogie TriAxis + Strategy 500, Rhythm Green mode (not owned) | Tube rack preamp and power amp, six output tubes a side, solid state rectifier | Treble, Middle, Bass, Presence | The least sag of the tube amps | Your Deluxe Reverb curve + circuit and speaker differences |
 | Gallien-Krueger 800RB + Ampeg SVT 8x10, for bass (not owned) | Solid state, 300 W | Treble, Hi-Mid, Lo-Mid, Bass, Contour and Hi Boost switches | Near zero; stiff | Published speaker data + the mic and room of your Deluxe Reverb curve |
 | Marshall 1962 "Bluesbreaker" combo (not owned) | Tube, 5881 x2, GZ34 tube rectifier, moderate feedback | Treble, Middle, Bass, Presence | Between the DeVille and the Deluxe Reverb | Your Deluxe Reverb curve + circuit and speaker differences |
+| Hiwatt Custom 50 (not owned) | Tube, EL34 x2, strong feedback | Treble, Middle, Bass, Presence | About like the Twin; stiff | Your Deluxe Reverb curve + circuit and speaker differences |
+| Marshall Studio Vintage SV20 (not owned) | Tube, EL34 x2, 20 W, moderate feedback | Treble, Middle, Bass, Presence | A little stiffer than the Bluesbreaker | Your Deluxe Reverb curve + circuit and speaker differences |
+| Marshall JCM900 4100, Channel A (not owned) | Tube power amp, mixed preamp, 5881 x4, light feedback | Treble, Middle, Bass, Presence | A little more give than the Twin | Your Deluxe Reverb curve + circuit and speaker differences |
+| Marshall Valvestate 8080, Normal channel on Clean (not owned) | Solid state, 80 W | Treble, Middle, Bass | Minimal; stiff | Your Deluxe Reverb curve + circuit and speaker differences |
+| Vox AC50 Mk III (not owned) | Tube, EL34 x2, no feedback | Treble, Bass | Between the DeVille and the AC30 | Your Deluxe Reverb curve + circuit and speaker differences |
+| Orange OR120 (not owned) | Tube, EL34 x4, strong feedback | Treble, Bass, HF Drive, FAC | About like the Twin | Your Deluxe Reverb curve + circuit and speaker differences |
+| Fender Blues Junior III (not owned) | Tube, EL84 x2, moderate feedback | Treble, Middle, Bass | Close to the Bluesbreaker | Your Deluxe Reverb curve + circuit and speaker differences |
+| Demeter TGP-3 + VHT Classic, clean channel (not owned) | Tube rack preamp and EL34 power amp; an approximation, since neither circuit is published | Treble, Middle, Bass, Presence | A little more give than the TriAxis | Your Deluxe Reverb curve + estimated circuit, speaker and cabinet differences |
+| Gretsch 6150 (not owned) | Tube, one 6V6, 5Y3 tube rectifier, no feedback | Volume | Between the Deluxe Reverb and the AC30 | Your Deluxe Reverb curve + circuit and speaker differences |
+| Vox AC100 + 4x12 with horns (not owned) | Tube, EL34 x4, no feedback | Treble, Bass | A little stiffer than the AC50 | Two inputs: your Deluxe Reverb curve or your AC30 curve, each + circuit and speaker differences, with the horns estimated |
+| Marshall JCM800 2203 + closed 4x12 (not owned) | Tube, EL34 x4, 100 W, moderate feedback | Treble, Middle, Bass, Presence | About like the JCM900 | Your Deluxe Reverb curve + circuit, speaker and cabinet differences |
 
 Not in version 1: built-in reverb and chorus. (The AC30's vibrato and tremolo were added on 2026-12-16.) Amps you don't own come after version 1 (see the build phases).
 
@@ -80,13 +92,13 @@ Built 2026-12-16: Greenback (the default) or Alnico Blue, chosen by a menu on th
 
 ## Every speaker on every amp
 
-Added 2026-12-20. All 13 speakers (12, then the Ampeg SVT 8x10 on 2026-12-21) are in every amp's menu, each tagged with the amp it belongs to, such as "Vintage 30 (Trem-O-Verb)" (`from` in the JSON files). `Tools/derive_all_speakers.py` adds whichever ones an amp lacks, after those already there, so saved projects keep their choice and existing entries keep their sound.
+Added 2026-12-20. All 16 speakers (12, then the Ampeg SVT 8x10 on 2026-12-21, the Fane F70 and 8-inch Jensen C8R on 2026-12-23, and the AC100's Alnico Blue + horns on 2026-12-24) are in every amp's menu, each tagged with the amp it belongs to, such as "Vintage 30 (Trem-O-Verb)" (`from` in the JSON files). `Tools/derive_all_speakers.py` adds whichever ones an amp lacks, after those already there, so saved projects keep their choice and existing entries keep their sound.
 
 - **How:** the same as before: the published difference from the speaker the amp was recorded or built with, and the output stage's effect where it's modelled, levelled to the same loudness.
 - **Fender Special Design (Deluxe 85):** the user's photo shows a blue Fender label with no maker's code. Eminence's Legend 1258 still stands in for it. Through the SM57 preset, the amp's recording is within 2.0 dB rms of that curve from 100 Hz to 3.5 kHz. A code on the frame starting with 67 would confirm Eminence.
 - **Roland Heavy-Duty (JC-40):** no published curve was found, so this is an estimate: the JC-40 presets (Center and Side averaged), less its circuit, less the mic and room. Those come from the Deluxe Reverb's SM57 preset. Only the broad shape from 100 Hz to 6 kHz is used. It's 5 to 10 dB brighter than an average guitar speaker at 3-6 kHz, some of which may be mic position. Tune by ear.
 - **Which mic:** the user thinks an SM57 was used for the Deluxe 85 and JC-40. Of the SM57, RE20, Beta 58A and AT4033, it gives the most believable speaker for all seven presets checked, by about 1 dB rms over the RE20. That supports it but doesn't prove it.
-- **Not modelled:** cabinets. The JC-40's 10-inch pair in a Twin still sounds like the Twin's cabinet and room.
+- **Not modelled:** the cabinet a speaker comes from. The JC-40's 10-inch pair in a Twin still sounds like the Twin's cabinet and room. A closed 4x12 can be chosen separately (see Closed 4x12 cabinet).
 - **CPU:** only the selected speaker runs (and the old one during a crossfade), so the longer list costs nothing.
 
 ## Vintage 30 on every amp
@@ -180,7 +192,7 @@ Built 2026-12-21 without any recording of one (`Tools/derive_gk.py`). Needs tuni
 - **Bass:** Low Cut's default (58 Hz, 18 dB/oct) is Ampeg's own figures for the SVT-810E: -3 dB at 58 Hz, -10 dB at 40 Hz. That's an octave lower than the guitar amps go.
 - **Tone controls:** filters set to GK's published ranges and frequencies, not solved from a drawing, because none was legible. The ranges are from a forum post quoting GK for the 400RB "and 800". The width of the two mids is a guess. Treble's printed frequency is 4 kHz, but the quoted range is at 7 kHz, so it does about 12 dB at 4 kHz.
 - **Contour** scoops 10 dB out at 500 Hz. **Hi Boost** adds 3 dB at 2 kHz and 9 dB at 10 kHz; that figure is the 400RB's Presence.
-- **Left out:** Lo Cut (use the shared one), Boost, the crossover and bi-amping, and the Ampeg GV22 combo and Shin-Ei fuzz he used for distorted sounds, since nothing here distorts.
+- **Left out:** Lo Cut (use the shared one), Boost, the crossover and bi-amping, and the Ampeg GV22 combo and Shin-Ei fuzz he used for distorted sounds, since only the clean amp was built then. (Drive now distorts, but it doesn't model either.)
 - **Look:** the head from a photo in Brainworx's 800RB manual, over a silver and black weave that wasn't drawn from a photo.
 - **Assumed:** the Artifacts amounts.
 
@@ -191,13 +203,86 @@ Built 2026-12-22 without any recording of one (`Tools/derive_bluesbreaker.py`). 
 - **Voice:** made like the DeVille's: your refined Deluxe Reverb curve, minus the Deluxe's circuit, plus the Marshall's, from Marshall's drawing of the 1962 Reissue (issue 4, 1993, at drtube.com). The fit is within 1.3 dB from 75 Hz to 9 kHz (0.3 dB rms).
 - **Channel I** is the bright one: about 5 dB brighter at 3.6 kHz than your AC30's bright channel, though less so than the JC-40. Two capacitors do most of it: 100 pF across the volume pot and 220 pF across the mixing resistor. On the real amp the lower the volume, the brighter it is; here both volumes are taken to be at 5.
 - **Channel II** has the first capacitor but not the second, which here leads to the other volume control and takes treble away. It's about 8 dB darker at 3.6 kHz. Both channels are levelled to the same loudness and share one set of knobs, as on the real amp.
-- **Speakers:** Celestion Greenbacks, the default: Marshall's product page lists the G12M-25. It's the curve already used for the AC30, so its menu entry now reads "Greenbacks (AC30, Bluesbreaker)" on every amp. The other 12 are there too.
+- **Speakers:** Celestion Greenbacks, the default: Marshall's product page lists the G12M-25. It's the curve already used for the AC30, so its menu entry now reads "Greenbacks (AC30, Bluesbreaker)" on every amp. The others are there too.
 - **Presence** adds up to 7 dB at 2 kHz and 8 dB at 8 kHz above its middle setting, and takes about 3 dB away at 0.
 - **Output stage:** its gain is an estimate from the tubes' bias and 30 W, which gives about 11 dB of feedback.
 - **Open on top:** as on the Twin, the general treble roll-off is the High Cut knob's default (5.05 kHz, 12 dB/oct). Channel II's extra darkness stays when it's opened.
 - **Assumed:** every knob at noon and the other channel's volume at 0. The Artifacts amounts are estimates.
 - **Left out:** the tremolo (Channel II only on the real amp), linking the two channels with a patch cable, and the 1960s versions' differences from the reissue.
 - **Look:** from Marshall's photos: gold panel, black knobs with gold caps, black and white cloth with white piping.
+
+## Noel Gallagher's amps
+
+Built 2026-12-23 without any recording of one (`Tools/derive_gallagher.py`). All seven need tuning by ear. The list came from a Google search answer. The AC30 and the Bluesbreaker, whose circuit is nearly the JTM45's, were already here. "8050-era" Vox in that answer matches no Vox amp found (8050 isn't one of theirs), so it was left out.
+
+All are made like the Bluesbreaker: your refined Deluxe Reverb curve, minus the Deluxe's circuit and speaker, plus the other amp's, solved from its drawing. Every knob is taken to be at noon.
+
+| Amp | Drawing | Default speaker | Left out or uncertain |
+|---|---|---|---|
+| Hiwatt Custom 50 | Hiwatt's own (July 1979) and Mark Huss's redrawing | Fane F70, for the 1970s purple-backed Fanes | The Custom 100 has the same preamp and isn't separate |
+| Marshall SV20 | Marshall's 1959SLP: the SV20's own drawing was behind a paywall | V-Type, for its 10-inch V-Type | The high-treble input is very bright and thin at noon, as the 1959's large bright capacitor makes it |
+| Marshall JCM900 | Marshall's 4100/4500 preamp and 4100 power amp | G12T-75 | Channel B and its distortion |
+| Valvestate 8080 | Marshall's 8080/8100 | G12T-75, a stand-in: the real one wasn't found | Crunch, the Boost channel, Contour |
+| Vox AC50 | Jennings OS/072 (Mk III, 1965) | Alnico Blue, for the silver Celestion T1088s, which were in the early 2x12 cabinets | The Brilliant switch is off; the cabinet's horn |
+| Orange OR120 | "Graphic MkII" with parts list, after 1974 | Greenbacks (assumed) | The real FAC is a six-way switch |
+| Blues Junior | Fender's III, rev. D | A-Type, which is the IV's | Fat, which is mostly just louder |
+
+- **Checked against measurements:** the Blues Junior's drawing gives test voltages. The solved Master section is 0.4 dB from them, the tone stack 1.2 dB and the Volume section 2.0 dB (the drawing allows 20%, which is 1.6 dB). The output stage's gain is taken from them. The other output stages' gains are estimates.
+- **FAC and HF Drive:** the FAC cuts bass in steps from 0 to 10, two apart; here it glides between them. It starts at 2, its second position. HF Drive works on the feedback and adds up to 11 dB at 3 kHz.
+- **Fane F70** is the 14th speaker, on every amp, traced from the graph on Fane's product page (`Tools/fane_curves.json`).
+- **Known limits:** a speaker has one level for both inputs. On the AC50 the Jensen C12K and N12K and the Fane, and on the SV20 the Fender and Roland speakers, are 1.2 to 2.2 dB too quiet on one input and as much too loud on the other. The Ampeg on the AC50 is 0.53 dB off at 16 kHz at 44.1 kHz (the limit is 0.5). `AmpTool speakers` reports all of these as failures.
+- **New filter:** the networks of the Hiwatt, SV20, Valvestate and Orange have zeros that swap places as knobs turn, which would click in biquads. They run as one-pole filters side by side instead (`NetworkFilter` in `Source/ToneStack.cpp`).
+- **Looks:** the Hiwatt and Orange have their own, and the JCM900 and Valvestate have the Bluesbreaker's gold panel over black cloth. They were drawn without close photos. The other three reuse existing looks. `PluginTest images DIR` draws them all.
+
+## Dean DeLeo's amps
+
+Built 2026-12-23 without any recording of one (`Tools/derive_deleo.py`). Both need tuning by ear. His AC30 with Alnico Blues was already here. His distorted sounds aren't, since nothing here distorted before Drive: these are the rigs' clean voices.
+
+- **Demeter TGP-3 + VHT Classic (an approximation).** His main rack from about 1990 until he replaced both with Steve Fryette's gear (Guitar World, 2025). Neither circuit is published. People who have opened one, or its amp version, say the clean channel is a tweaked tweed Bassman, with a 220-270 pF treble capacitor and a 33k slope resistor (ampgarage.com, topic 21819). The other tone parts are the Bassman 5F6-A's. The Marshall 1959's output stage and Presence stand in for the VHT's, and its Depth control is left out. The fit is within 1.1 dB from 75 Hz to 9 kHz (0.4 dB rms), but the real uncertainty is the circuit.
+- **Its speakers:** Vintage 30s, from Premier Guitar's gear list (2018), in a closed 4x12. DeLeo himself only says "30-watt speakers".
+- **Gretsch 6150:** from Valco's drawing (el34world.com). It's said, second-hand, to be his favorite of the small amps on *Tiny Music*. Its only control is Volume, with a capacitor that makes it brighter the lower it's set, so the knob changes level and tone as the real one does. It starts at 7, an assumption: at noon it's very thin. That capacitor's label is smudged and read as .001 uF.
+- **Its speaker:** Jensen's C8R, from the data on their product page, stands in for an 8-inch one the drawing only calls "550-10". The fit is within 2.4 dB (0.7 dB rms). The small output transformer's loss of bass is left out.
+- **Known limits:** as with Gallagher's amps, `AmpTool speakers` reports the C8R on the AC50 as 1.6 dB too quiet on one input and too loud on the other. The Ampeg on the Gretsch is 0.56 dB off at 16 kHz at 44.1 kHz.
+- **Looks:** the TriAxis's rack panel and the DeVille's panel, not drawn from photos.
+
+## Vox AC100 with horns
+
+Built 2026-12-24 without any recording of one (`Tools/derive_ac100.py`). Needs tuning by ear. It's the head and tall cabinet Vox made for the Beatles' louder shows.
+
+- **Deluxe input (the default):** made like Gallagher's amps: your refined Deluxe Reverb curve, minus the Deluxe's circuit and speaker, plus the AC100/2's (Jennings OS/036, June 1965, at voxac100.org.uk). The fit is within 1.3 dB from 75 Hz to 9 kHz (0.5 dB rms). The real amp has one channel, and its two jacks differ only in level: here they choose between the two voices instead.
+- **Cabinet:** four Celestion T1088s, for which the Alnico Blue stands in, and two Goodmans Midax horns, each fed through 2 uF. It starts on Closed 4x12: the real one's outside size comes to the same 150 litres. That its back is closed is an assumption.
+- **The horns are an estimate.** No response curve or sensitivity of a Midax was found, only its range (650-8000 Hz) and impedance (15 ohms). They're taken to be as loud as the cones' mids before the capacitor, and the mic to hear both. With that capacitor they add little below 5 kHz (about 1 dB), 4 dB at 6 kHz and more above, where the cones drop away. If they're too strong or weak by ear, change `HORN_LEVEL` in the script.
+- **AC30 input** (`Tools/compare_ac100.py --add`): the same head and cabinet, built from your AC30's Brilliance voice instead. Its Normal voice leads to the same AC100 (0.6 dB rms from 100 Hz to 6 kHz), but both are over 4 dB rms from the Deluxe input: 5 to 6 dB more at 200-250 Hz, 5 to 7 dB less at 500 Hz-1 kHz, 4 to 6 dB less at 3-4 kHz, and far less below 100 Hz, where the AC30 curve has a steeper low cut. Which is closer to a real AC100 is unknown. The inputs share the Low Cut and High Cut knobs, so this voice is fitted around the Deluxe input's cuts (within 0.6 dB from 50 Hz to 10 kHz). `AmpTool render` makes audio of an amp's first input.
+- **To rebuild it:** `derive_ac100.py`, `derive_all_speakers.py ac100`, `compare_ac100.py --add`, `derive_cabinet.py ac100`, `derive_all_speakers.py --level ac100`.
+- **To hear it without horns,** choose Alnico Blue in the speaker menu. "Alnico Blue + horns" is the 16th speaker, on every amp; only its broad shape is used there.
+- **Tone controls:** the AC30's Top Boost network, without Cut. Both pots are log, as drawn. Every knob is taken to be at noon.
+- **Known limits:** the two inputs differ so much that a speaker can't be equally loud on both, so each is levelled halfway. `AmpTool speakers` reports the C12K and N12K as 1.1 dB off and the C8R as 1.5 dB off, quiet on Deluxe and loud on AC30 (the limit is 1). The Ampeg is 0.504 dB off at 16 kHz at 44.1 kHz (the limit is 0.5).
+- **Look:** a grey panel with black diamond cloth, the cloth from a photo at voxshowroom.com. The panel's exact shade wasn't checked against one.
+- **Assumed:** the Artifacts amounts.
+
+## Marshall JCM800
+
+Built 2026-12-24 without any recording of one (`Tools/derive_jcm800.py`). Needs tuning by ear. It's the 100 W Master Volume head, the 2203, through its High input.
+
+- **Voice:** made like Gallagher's amps: your refined Deluxe Reverb curve, minus the Deluxe's circuit and speaker, plus the Marshall's, from Marshall's own drawings (1981 and 1988, at drtube.com). The fit is within 1.7 dB from 75 Hz to 9 kHz (0.5 dB rms).
+- **Very bright and lean at noon:** about 16 dB more at 3 kHz than at 500 Hz, close to the Bluesbreaker's channel I, with less bass. Three capacitors do it: 470 pF and 1 nF round Preamp Volume and another 470 pF after the second tube. The real one is brighter the lower that knob is; here it's taken to be at 5.
+- **Checked against Marshall's data sheet (1981):** Middle does 9.5 dB (9.5 on the sheet) and Bass 10 to 16 dB (15), depending on the other knobs. Treble does 31 dB at most (35). The sheet doesn't say how the others were set.
+- **Output stage:** its gain (28) is the one that gives Presence the sheet's 6 dB at 3 kHz. The tube model behind Drive, which doesn't use that figure, gets 27. It comes to 7 dB of feedback.
+- **Speakers and cabinet:** G12T-75s in a closed 4x12, which drtube.com lists for the JCM800's 1960A. Heads from the first years often came with G12-65s, which aren't here.
+- **Drive** is Preamp Volume, with the Master going from 3 to 8. The two capacitors round the pot are fitted by one and a shelf, within 0.5 dB rms.
+- **Look:** from Marshall's photo of the reissue: the JCM900's panel and cloth with white piping.
+- **Menu:** it's last, because projects save the amp by its place in the list.
+- **Assumed:** every knob at noon, the transformer's load and the Artifacts amounts.
+- **Left out:** the Low input, which skips the first tube, and the 50 W 2204, which has the same preamp.
+
+## Closed 4x12 cabinet
+
+Built 2026-12-23 (`Tools/derive_cabinet.py`). A Cabinet menu beside the speakers, Open back or Closed 4x12, on the 12-inch guitar amps (not the JC-40, the GK or the Gretsch). It's hidden while the EQ shows. Every amp but the Demeter, the AC100 and the JCM800 starts with Open back, which changes nothing.
+
+- **How:** calculated, not measured. The air in the box moves the speaker's resonance up (a 75 Hz one to about 115 Hz), and the amp's voltage follows the impedance peak, more so with less feedback. The box is taken to be 150 litres, from a 1960A's outside size.
+- **What it does:** typically 2 to 5 dB more around 120 Hz and 5 to 10 dB less below 75 Hz; less on the Hiwatt and Deluxe 85, more on the AC30 and AC50. On the Deluxe and Twin the peak is near 170 Hz.
+- **Left out:** any effect on the mids, the four speakers together at a distance, and the slanted baffle. A real 4x12 may well sound bigger in the lows than this from further away.
+- `AmpTool cabinet` runs the checks.
 
 ## Tone controls and reference settings
 
@@ -222,6 +307,46 @@ The knob settings used for the AC30 curves are unknown, so each knob's reference
 - **Other amps:** use the real settings where they're known; otherwise apply the same rule (noon, or a position suggested by the curve).
 
 The cost of a nominal reference is only that a knob's range may be slightly off from the real amp's, for example a little more room to turn up than the real Treble has. The default sound is never affected. If more precision is wanted later, the reference can be estimated by fitting the modeled tone stack, plus published Greenback and mic responses, to the curve's broad shape. That's optional and not planned for version 1.
+
+## Drive
+
+Built 2026-12-24: a Drive knob on every amp that distorts the way that amp does turned up. It isn't tuned by ear yet. At 0, the default, none of it runs, and renders of all 20 amps are byte for byte what they were before it was added.
+
+- **What the knob is:** the amp's own Volume (or Gain) from 0 to 10. Where there's a Master as well, it goes up with it. Loudness is held steady, so it changes the sound and not the level: within 1 dB on a test guitar part.
+- **How amps differ:** each is the list of stages in its drawing (`Tools/derive_drive.py`, stored as `drive` in the JSON files). What sets them apart is which stage runs out first, how much bass or treble reaches it, whether feedback hides it until the last moment, and how far the power supply sags.
+- **How a stage is made:** its curve is solved from the tube's published equations (Norman Koren's) with the drawing's supply, resistors and load (`Source/DriveCurves.cpp`). Grid current shifts a stage's bias on loud notes, and a power amp moves between a rested and a loaded curve.
+- **Quiet playing keeps the voice curve.** Whatever a stage does to the tone on the way in is taken off at the end, so only what gets distorted depends on it: within 0.5 dB from 80 Hz to 10 kHz up to Drive 5. Above that the bright capacitors fade, as they do on the real amps, so the AC30's Brilliance, the SV20's input I and others get fuller.
+- **Level:** a DI that peaks at -12 dBFS counts as a guitar peaking at 0.3 V. Sensitivity shifts this too: turn it up if Drive does too little.
+- **Checked against the drawings:** AC100's first tube 79 V at its plate (80 on the drawing), 2.9 V at its cathode (3.1); AC30's 180 V (170) and 1.5 V (1.6), its Top Boost tube 196 V (180); AC50's 88 V (100) and 262 V (250); JCM800's three tubes 214 V (210), 254 V (250) and 170 V (165). The Deluxe's power amp needs 2 dB less than the levels measured at robrobinette.com, and the DeVille's 2 dB less than Fender's test voltages.
+- **Sound quality:** 8 times oversampling, and each curve is averaged between samples. Everything that isn't a harmonic is at least 70 dB down for notes up to 2.5 kHz with every amp at 10. At 5 kHz, far above a guitar's notes, the Blues Junior is the worst at -46 dB.
+- **CPU:** 3 to 5% of one core while it's up, nothing at 0. The oversampling delays the sound by a fraction of a millisecond while it's up, which isn't reported to the host.
+
+Where it starts, and how (the setting where a hard-played note reaches about 10% distortion):
+
+| Amp | Starts at | Character |
+|---|---|---|
+| SV20 | 1-2 (I), 3 (II) | Tubes with small cathode capacitors, then EL34s that run out at 20 W |
+| DeVille | 2 | Its Volume has little range, as Fender's test voltages show too |
+| AC30 | 3 (Brilliance), 5 (Normal) | Gradual: no feedback, sagging EL84s |
+| JC-40 | 3 | Buzzy and uneven: one transistor on a very low supply |
+| AC100 | 3-4 | No feedback, but twice the AC50's power |
+| JCM900 | 4 | Hard and even: four LEDs, then tubes |
+| JCM800 | 5 | Three tubes in a row, the second nearly cut off, so uneven at first; little bass reaches them, so it stays tight |
+| Blues Junior, Demeter, Deluxe 85 | 4 | Three tubes into EL84s; a tweed Bassman's stages; diodes |
+| Bluesbreaker | 5 (I), 4 (II) | A tube, one with a follower that squashes the peaks, then 5881s |
+| Deluxe Reverb | 4-5 (Vibrato), 6 (Normal) | 6V6s and a tube rectifier |
+| Trem-O-Verb, TriAxis, Valvestate | 5 | Preamp tubes; the same; LEDs with the bass kept out |
+| Orange, Hiwatt | 6 | Thick; tight, held straight by feedback until it stops |
+| AC50 | 8 (Brilliant), 6 (Normal) | A cool first tube |
+| Twin, GK | 7-8 | Clean until late, then all at once |
+| Gretsch | 9 | One power tube on its own: the most even harmonics. At 10 it's the real amp at its own Volume's setting |
+
+- **Estimates:** the Deluxe 85, JC-40 and GK, whose circuits aren't known, and the Demeter's. Most amps' supplies, bias and transformer loads are typical figures, not read from a drawing. `Tools/derive_drive.py` lists which.
+- **Channels:** the JCM900's LEDs are Channel A's own. The Valvestate's Drive is the Normal channel's Crunch switch. The Trem-O-Verb's and TriAxis's stay in the clean modes that were built, so their high-gain modes aren't here.
+- **Artifacts** judges your playing by the clean signal, because a distorted one hardly changes in level, and works on the distorted sound.
+- **Left out:** the output transformer's own distortion, how a speaker's impedance changes the clipping, and hum and noise.
+- **Look:** the Drive knob is red and the Artifacts knob blue on every amp, in the shape of that amp's own knobs. On the Deluxe 85, whose knobs are all red, Drive is amber.
+- **Checks:** `AmpTool drive AMP.json`. To hear a DI through an amp without the plugin: `AmpTool render AMP.json IN.wav OUT.wav 6`. After changing an amp in `derive_drive.py`, run it for that amp: it also levels it.
 
 ## Artifacts knob
 
@@ -249,9 +374,12 @@ The plugin is built with JUCE and CMake in C++ on a Mac, as an Audio Unit (AUv2)
 
 - **Machine:** your Mac with Xcode and its command-line tools installed. Claude Code runs there.
 - **Framework:** JUCE (current release), set up with CMake. JUCE provides the AU wrapper, parameters, GUI and DSP helpers.
-- **Formats:** AU for Logic. A Standalone app build is also useful for quick testing. VST3 is optional.
+- **Formats:** AU for Logic on the Mac, VST3 on Windows (added 2026-12-25). Both also build a Standalone app, useful for quick testing.
 - **Architecture:** universal binary (Apple Silicon and Intel).
-- **Validation:** Apple's `auval` tool must pass before every test in Logic.
+- **Validation:** Apple's `auval` tool must pass before every test in Logic. On Windows, `pluginval` does the same job.
+- **Windows:** `.github/workflows/windows.yml` builds and tests the VST3 on GitHub's Windows machines at every push. Download it from the run's page, under Artifacts, and copy `Low Volume Amp Sim.vst3` to `C:\Program Files\Common Files\VST3`. To build it on a PC instead: Visual Studio with C++, then `cmake -B build -A x64` and `cmake --build build --config Release`.
+- **Windows lettering:** Windows lacks the Mac's typefaces, so `Source/AmpLook.cpp` swaps in the nearest ones it has. Building with `LVAS_WINDOWS_FONTS=1` shows them on the Mac, all but the brush script.
+- **All checks at once:** `ctest --test-dir build -C Release -j 6`, on either system.
 - **Signing:** not needed for personal use on your own Mac.
 - **Project layout:** `Source/` for code, `Amps/` for one JSON file per amp (voice curves, reference settings, Artifacts voicing), `Tests/` for offline response tests.
 - **Version control:** a git repository from day one, so every change Claude Code makes can be reviewed and undone.
@@ -299,4 +427,5 @@ Every change is checked offline by measuring responses, and finally by ear in Lo
 - [ ] The Deluxe 85's speaker (a Legend-type Eminence is assumed; a 67- code on its frame would confirm the maker)
 - [ ] The mic used for the Deluxe 85 and JC-40 presets (an SM57 is likely)
 - [ ] The Deluxe Reverb's speaker (a C12K is assumed), and any recording of a Twin, D120F or 12T6
+- [ ] Drive tuned by ear on real DI tracks, the JC-40, GK and Deluxe 85 most of all
 - [ ] A few DI + miked track pairs for listening tests

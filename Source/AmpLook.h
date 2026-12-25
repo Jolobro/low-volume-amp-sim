@@ -22,16 +22,17 @@ inline const juce::Rectangle<int> smallBadge { 38, 380, 190, 30 };
 inline const juce::Rectangle<int> eqView { 25, 371, 950, 204 };
 // The speaker menu, beside the badge.
 inline const juce::Rectangle<int> speakers { 350, 400, 310, 30 }, smallSpeakers { 234, 380, 230, 30 };
+inline const juce::Rectangle<int> cabinet { 670, 400, 176, 30 }; // beside that, with the grille showing
 
-// Large knobs: two or three tone controls, then Artifacts and Master.
+// Large knobs: two or three tone controls, then Drive, Artifacts and Master.
 constexpr int bigY = 122;
-constexpr std::array<int, 3> threeToneX { 98, 224, 350 };
-constexpr std::array<int, 2> twoToneX { 134, 310 };
+constexpr std::array<int, 3> threeToneX { 88, 197, 306 };
+constexpr std::array<int, 2> twoToneX { 126, 268 };
 // A fourth is a small one elsewhere, except on the GK, whose four are a size smaller and in a row.
-constexpr std::array<int, 4> rowToneX { 86, 176, 266, 356 };
+constexpr std::array<int, 4> rowToneX { 80, 156, 232, 308 };
 constexpr size_t bigToneKnobs (size_t knobCount, bool inRow) { return inRow || knobCount < 3 ? knobCount : 3; }
-constexpr int toneX (size_t knobCount, size_t i, bool inRow) { return inRow ? rowToneX[i] : knobCount == 2 ? twoToneX[i] : threeToneX[i]; }
-constexpr int toneRadius = 36, rowToneRadius = 29, artifactsX = 486, artifactsRadius = 40, masterX = 622;
+constexpr int toneX (size_t knobCount, size_t i, bool inRow) { return inRow ? rowToneX[i] : knobCount == 1 ? threeToneX[1] : knobCount == 2 ? twoToneX[i] : threeToneX[i]; }
+constexpr int toneRadius = 31, rowToneRadius = 25, driveX = 415, artifactsX = 523, artifactsRadius = 31, masterX = 632;
 constexpr int bigLabelY = 207;
 inline const juce::Rectangle<int> levelMeter { 708, 80, 118, 84 }, gainMeter { 842, 80, 118, 84 };
 // With several channels, the meters move up to make room for the input jacks.
@@ -68,13 +69,13 @@ public:
 
     const juce::Image& getBackground (float scale);
     juce::Colour getInk() const noexcept { return ink; }
-    juce::Colour getCurveColour() const noexcept { return juce::Colour (vox ? 0xfff0bb55 : rack ? 0xffff4a38 : mesa ? 0xffff9a3c : hotRod ? 0xfff2d48c : jazz ? 0xffe0bc5c : krueger ? 0xff9fd0e8 : plexi ? 0xffffc95e : 0xffff5440); }
+    juce::Colour getCurveColour() const noexcept { return juce::Colour (voxGrey ? 0xffdfe3e6 : vox ? 0xfff0bb55 : rack ? 0xffff4a38 : mesa ? 0xffff9a3c : hotRod ? 0xfff2d48c : jazz ? 0xffe0bc5c : krueger ? 0xff9fd0e8 : hiwatt ? 0xffe8ecee : orange ? 0xffff8a2a : plexi ? 0xffffc95e : 0xffff5440); }
     // Whether something sits below the meters, so they have to move up.
-    bool raisesMeters() const noexcept { return blackface || ! jackNames.isEmpty() || bright || extraKnob; }
-    juce::Colour getScreenColour() const noexcept { return juce::Colour (vox ? 0xff1a0f0b : 0xff101113); }
+    bool raisesMeters() const noexcept { return blackface || hotRod || blackCloth || ! jackNames.isEmpty() || bright || extraKnob; }
+    juce::Colour getScreenColour() const noexcept { return juce::Colour (vox && ! voxGrey ? 0xff1a0f0b : 0xff101113); }
 
     // A small label's font, for the value boxes.
-    juce::Font valueFont() const;
+    juce::Font valueFont (float size = 14.0f) const;
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
@@ -87,6 +88,10 @@ public:
     // The menus on the grille are drawn as badges; every other menu as a small box.
     static void makeBadge (juce::ComboBox& box) { box.getProperties().set ("badge", true); }
 
+    // Drive's knob is red and Artifacts' blue, in whatever shape the amp's own knobs have.
+    enum class KnobColour { plain, drive, artifacts };
+    static void setKnobColour (juce::Slider& knob, KnobColour c) { knob.getProperties().set ("knobColour", (int) c); }
+
 private:
     void drawBackground (juce::Graphics&) const;
     void drawGrille (juce::Graphics&, juce::Rectangle<float>) const;
@@ -97,13 +102,16 @@ private:
     juce::ColourGradient trim (juce::Rectangle<float>) const;
     juce::ColourGradient panelFill (juce::Rectangle<float>) const;
 
-    void drawKnobCap (juce::Graphics&, float x, float y, float r, float angle, bool numbers) const;
-    void drawRackKnob (juce::Graphics&, float x, float y, float r, float angle, const juce::String& readout) const;
-    void drawJazzKnob (juce::Graphics&, float x, float y, float r, float angle) const;
+    // dye: transparent for a plain knob.
+    void drawKnobCap (juce::Graphics&, float x, float y, float r, float angle, bool numbers, juce::Colour dye) const;
+    void drawRackKnob (juce::Graphics&, float x, float y, float r, float angle, const juce::String& readout, juce::Colour dye) const;
+    void drawJazzKnob (juce::Graphics&, float x, float y, float r, float angle, juce::Colour dye) const;
     void drawLogo (juce::Graphics&) const;
 
-    bool vox, mesa, rack, blackface, // the rack shares much of the Mesa's style, so it sets 'mesa' too
-         hotRod, jazz, krueger, plexi, vibrato, bright, contour, extraKnob;
+    bool vox, voxGrey, mesa, rack, blackface, // the rack shares much of the Mesa's style, so it sets 'mesa' too
+         hotRod, jazz, krueger, hiwatt,
+         orange, whitePiping, blackCloth, plexi, // the Orange and the 1980s and 1990s Marshalls share the plexi's light panel, so they set 'plexi' too
+         vibrato, bright, contour, extraKnob;
     int numCones;
     juce::StringArray modelWords; // the name without the maker's
     size_t toneCount;

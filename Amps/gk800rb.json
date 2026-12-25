@@ -21,6 +21,60 @@
     "softenDb": 0.8,
     "note": "dB with the knob at 10. Solid state, 300 W: about as stiff as the JC-40, with a little more low-end give for the eight cones. An estimate, to be tuned by ear."
   },
+  "drive": {
+    "note": "For bass: op-amps that round off a little before their 15 V supply, then 300 W of transistors that stop dead. An estimate. See Tools/derive_drive.py.",
+    "power": {
+      "type": "rails",
+      "gain": 6,
+      "top": 51,
+      "sharpness": 10
+    },
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "rails",
+            "gain": 8,
+            "top": 13,
+            "sharpness": 5
+          },
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 0,
+            "taper": 0.15
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 80000,
+            "poleHz": 15000
+          },
+          {
+            "type": "rails",
+            "gain": 25,
+            "top": 13,
+            "sharpness": 4
+          },
+          {
+            "type": "tone"
+          }
+        ],
+        "levelDb": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.1,
+          0.4,
+          1.2,
+          2.4,
+          4.1
+        ]
+      }
+    ]
+  },
   "speakers": [
     {
       "name": "Ampeg SVT 8x10",
@@ -85,7 +139,7 @@
     },
     {
       "name": "Alnico Blue",
-      "from": "AC30",
+      "from": "AC30, AC50",
       "source": "Alnico Blue minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
       "outputGainDb": -7.94,
       "bands": [
@@ -327,7 +381,7 @@
     },
     {
       "name": "Celestion V-Type",
-      "from": "Twin",
+      "from": "Twin, SV20",
       "source": "Celestion V-Type minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
       "outputGainDb": -8.37,
       "bands": [
@@ -384,7 +438,7 @@
     },
     {
       "name": "Celestion A-Type",
-      "from": "DeVille",
+      "from": "DeVille, Blues Jr",
       "source": "Celestion A-Type minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
       "outputGainDb": -7.82,
       "bands": [
@@ -569,7 +623,7 @@
     },
     {
       "name": "G12T-75",
-      "from": "TriAxis",
+      "from": "TriAxis, JCM800/900",
       "source": "G12T-75 minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
       "outputGainDb": -7.89,
       "bands": [
@@ -769,6 +823,212 @@
           "freq": 11512.1128,
           "q": 1.80145,
           "gain": -2.38722,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -8.84,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.89862,
+          "gain": 6.67146,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 57.8239,
+          "q": 0.22158,
+          "gain": 4.02498,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 264.4377,
+          "q": 0.83953,
+          "gain": 4.20263,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 628.8882,
+          "q": 1.49099,
+          "gain": 6.93192,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2440.7222,
+          "q": 1.00011,
+          "gain": 9.71749,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6887.1094,
+          "q": 1.44169,
+          "gain": 5.62113,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10767.9807,
+          "q": 1.37203,
+          "gain": -1.96258,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -1.78,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 49.5577,
+          "q": 0.64019,
+          "gain": -5.0849,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7972.8724,
+          "q": 1.80732,
+          "gain": 6.40485,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1357.6879,
+          "q": 0.31459,
+          "gain": 5.44769,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1777.6196,
+          "q": 2.90488,
+          "gain": 1.61225,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13101.9909,
+          "q": 1.30337,
+          "gain": -2.5776,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 125.7324,
+          "q": 1.41832,
+          "gain": 5.11367,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 368.7558,
+          "q": 1.63944,
+          "gain": -2.5897,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6453.351,
+          "q": 2.00316,
+          "gain": 6.47672,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1073.2553,
+          "q": 1.71369,
+          "gain": -4.51752,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100",
+      "source": "Alnico Blue + horns minus Ampeg SVT 8x10, from published responses, with Eminence's Legend B810 standing in for Ampeg's, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -10.11,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 51.6655,
+          "q": 0.34642,
+          "gain": 4.13582,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.7449,
+          "q": 1.00317,
+          "gain": 4.93614,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 222.2061,
+          "q": 1.27039,
+          "gain": 2.14532,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 268.1036,
+          "q": 0.45819,
+          "gain": 3.09583,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 677.0744,
+          "q": 1.27948,
+          "gain": 9.22542,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6338.0929,
+          "q": 0.57068,
+          "gain": 5.47787,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2165.362,
+          "q": 1.71789,
+          "gain": 6.99884,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6338.1395,
+          "q": 0.57068,
+          "gain": 5.47796,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7169.4009,
+          "q": 1.73396,
+          "gain": 9.68305,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13070.9412,
+          "q": 1.85303,
+          "gain": -4.00048,
           "slope": 12
         }
       ]

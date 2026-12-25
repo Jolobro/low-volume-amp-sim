@@ -1,0 +1,125 @@
+{
+  "id": "ac100",
+  "name": "Vox AC100 (from AC30 normal)",
+  "order": 19,
+  "look": "voxGreyPanel",
+  "cones": 2,
+  "tone": {
+    "circuit": "ac100",
+    "reference": {
+      "treble": 5.0,
+      "bass": 5.0
+    },
+    "note": "Nominal knob positions (0-10) that reproduce the voice curve exactly. Component values are in Source/ToneStack.cpp, from the drawing named in Tools/derive_ac100.py."
+  },
+  "artifacts": {
+    "sagDb": 3.0,
+    "bloomDb": 1.4,
+    "lowGiveDb": 2.2,
+    "softenDb": 4.0,
+    "note": "dB with the knob at 10. Four EL34s at 100 W with no feedback, but fixed bias and a solid state rectifier: a little stiffer than the AC50. An estimate, to be tuned by ear."
+  },
+  "speakers": [
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100"
+    }
+  ],
+  "voices": {
+    "refined": {
+      "outputGainDb": -8.52,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 127.0275,
+          "q": 1.00523,
+          "slope": 24
+        },
+        {
+          "type": "highCut",
+          "freq": 7370.8832,
+          "q": 1.0,
+          "slope": 36
+        },
+        {
+          "type": "bell",
+          "freq": 3153.1891,
+          "q": 1.9773,
+          "gain": -7.27113,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 112.6635,
+          "q": 1.99367,
+          "gain": 18.91053,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 229.7699,
+          "q": 0.95422,
+          "gain": 15.00778,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1284.9924,
+          "q": 0.1651,
+          "gain": 3.20258,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 361.4036,
+          "q": 0.16292,
+          "gain": -9.9119,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2314.6023,
+          "q": 1.85949,
+          "gain": 13.25646,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 76.4176,
+          "q": 3.15548,
+          "gain": -6.67381,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10958.3216,
+          "q": 2.82992,
+          "gain": -1.42166,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15988.0663,
+          "q": 1.98214,
+          "gain": -3.38332,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 9142.7182,
+          "q": 4,
+          "gain": -2.32487,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2337.9058,
+          "q": 0.34961,
+          "gain": -2.70267,
+          "slope": 12
+        }
+      ],
+      "source": "Vox Bright Center 3.ffp + (Normal Center | Vox AC30 minus Bright Center | Vox AC30 and Normal Side | Vox AC30 minus Bright Side | Vox AC30) + the differences between Vox's AC100/2 and its closed 4x12 with estimated Midax horns and the AC30 (Tools/compare_ac100.py)"
+    }
+  }
+}

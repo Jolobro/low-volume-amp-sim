@@ -81,7 +81,7 @@ LowVolumeAmpSimEditor::AmpPanel::AmpPanel (const lvas::AmpModel& a, const LowVol
 {
     using P = LowVolumeAmpSimProcessor;
     auto addKnob = [&] (const char* name, size_t slot, int x, int y, int radius)
-    { add<Knob> (name, state, P::slotId (slot), own.defaults[slot], popupParent, x, y, radius); };
+    -> Knob& { return add<Knob> (name, state, P::slotId (slot), own.defaults[slot], popupParent, x, y, radius); };
     auto addSmallKnob = [&] (const char* name, size_t slot, int x) -> SmallKnob&
     { return add<SmallKnob> (name, state, P::slotId (slot), own.defaults[slot], popupParent, x); };
     const auto names = lvas::toneKnobNames (amp.toneCircuit);
@@ -92,7 +92,8 @@ LowVolumeAmpSimEditor::AmpPanel::AmpPanel (const lvas::AmpModel& a, const LowVol
     const auto bigCount = layout::bigToneKnobs (toneCount, inRow);
     for (size_t i = 0; i < bigCount; ++i)
         addKnob (names[i], own.toneSlots[i], layout::toneX (toneCount, i, inRow), layout::bigY, inRow ? layout::rowToneRadius : layout::toneRadius);
-    addKnob ("Artifacts", P::artifacts, layout::artifactsX, layout::bigY, layout::artifactsRadius);
+    AmpLook::setKnobColour (addKnob ("Drive", P::drive, layout::driveX, layout::bigY, layout::artifactsRadius), AmpLook::KnobColour::drive);
+    AmpLook::setKnobColour (addKnob ("Artifacts", P::artifacts, layout::artifactsX, layout::bigY, layout::artifactsRadius), AmpLook::KnobColour::artifacts);
     addKnob ("Master", P::volume, layout::masterX, layout::bigY, layout::artifactsRadius);
     addSmallKnob ("Low Cut", P::lowCutFreq, row.lowCut);
     add<SmallMenu> ("Low Cut Slope", slopes, state, P::slotId (P::lowCutSlope), row.lowCut);
@@ -150,6 +151,12 @@ LowVolumeAmpSimEditor::AmpPanel::AmpPanel (const lvas::AmpModel& a, const LowVol
         speakerMenu = std::make_unique<SpeakerMenu> (amp, own, state);
         AmpLook::makeBadge (*speakerMenu);
     }
+    if (amp.cabinet.hasChoice)
+    {
+        cabinetMenu = std::make_unique<SmallMenu> ("Cabinet", P::cabinetNames(), state, P::slotId (P::cabinet), 0);
+        cabinetMenu->setBounds (layout::cabinet);
+        AmpLook::makeBadge (*cabinetMenu);
+    }
 
     setInterceptsMouseClicks (false, true);
     setBounds (0, 0, layout::width, layout::height);
@@ -206,8 +213,9 @@ LowVolumeAmpSimEditor::LowVolumeAmpSimEditor (LowVolumeAmpSimProcessor& p)
     for (auto* c : std::initializer_list<juce::Component*> { &eqButton, &ampBox, &sensitivity, &levelMeter, &gainMeter })
         addAndMakeVisible (c);
     for (auto& panel : panels)
-        if (panel->speakerMenu != nullptr)
-            addChildComponent (*panel->speakerMenu);
+        for (auto* menu : std::initializer_list<juce::ComboBox*> { panel->speakerMenu.get(), panel->cabinetMenu.get() })
+            if (menu != nullptr)
+                addChildComponent (*menu);
 
     // Also called when the host changes the amp, through the attachment.
     ampBox.onChange = [this] { showSelectedAmp(); };
@@ -268,6 +276,9 @@ void LowVolumeAmpSimEditor::placeBadges()
             menu->setBounds (eq ? layout::smallSpeakers : layout::speakers);
             menu->setVisible (panel->isVisible());
         }
+    for (auto& panel : panels)
+        if (panel->cabinetMenu != nullptr)
+            panel->cabinetMenu->setVisible (panel->isVisible() && ! eq); // there's no room above the curve
 }
 
 void LowVolumeAmpSimEditor::updateEqCurve()

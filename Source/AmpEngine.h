@@ -11,11 +11,13 @@ struct AmpSettings
 {
     int channel = 0; // which input
     int speaker = 0; // which of the amp's speakers
+    bool closedBack = false; // the 4x12 instead of an open-backed combo; only amps with the choice
     VibratoSettings vibrato; // heard on the Vibrato channel only
     ToneKnobs tone {};
     bool bright = false; // only amps with a Bright switch
     bool contour = false; // likewise
-    double artifacts = 0.0;     // 0 to 1
+    double drive = 0.0;         // 0 to 1. At 0 the amp is clean
+    double artifacts = 0.0;     // likewise
     double sensitivityDb = 0.0; // shifts the level Artifacts reacts to
     double lowCutHz = 80.0, highCutHz = 12000.0;
     int lowCutSlope = 0, highCutSlope = 0; // dB/oct, 0 = off
@@ -31,15 +33,15 @@ double rollOffAmount (double highCutHz, int highCutSlope, double recordedHighCut
 
 // Every filter in an amp's path at these settings: tone controls, voice and cuts,
 // exactly as the audio runs through them. Leaves out plain level (the voice's
-// output gain and Master, but not a speaker's, so speakers can be compared) and what keeps moving: Artifacts and the vibrato.
+// output gain and Master, but not a speaker's or cabinet's, so those can be compared), Drive, and what keeps moving: Artifacts and the vibrato.
 std::vector<Biquad> designEqCurve (const AmpModel&, const AmpSettings&, double sampleRate);
 
 // An amp as it was recorded: tone knobs at their reference and the main voice's own
 // cuts, through the speaker it was recorded with.
 AmpSettings defaultSettings (const AmpModel&);
 
-// One amp's whole signal path: vibrato circuit (on that channel only), tone controls,
-// Artifacts, the channel's voice, the speaker's change to it, then Low Cut and High Cut, then Master volume.
+// One amp's whole signal path: vibrato circuit (on that channel only), tone controls (with Drive's stages
+// around them), Artifacts, the channel's voice, the speaker's change to it and the cabinet's, then Low Cut and High Cut, then Master volume.
 class AmpEngine
 {
 public:
@@ -54,6 +56,7 @@ public:
 
 private:
     void prepareCuts (const AmpSettings&);
+    void processDriven (float* const* channels, int numChannels, int numSamples, const AmpSettings&) noexcept;
 
     double sampleRate = 48000.0;
     int channelCount = 1; // audio channels
@@ -62,7 +65,8 @@ private:
 
     ToneStage tone;
     bool brightSwitch = false, contourSwitch = false;
-    SwitchStage bright, contour;
+    SwitchStage bright, contour, drivenBright, drivenContour;
+    DriveStage drive;
     ArtifactsStage artifacts;
     VibratoStage vibrato;
     // A set of curves to choose from, with a crossfade when switching. Only the one in
@@ -93,7 +97,9 @@ private:
         juce::SmoothedValue<double> rollOff { 1.0 };
         int untilUpdate = 0; // samples
     };
-    CurveBank voices, speakers;
+    size_t cabinetCurve (const AmpSettings& s) const noexcept { return cabinetChoice && s.closedBack != builtClosed ? 1 : 0; }
+    bool cabinetChoice = false, builtClosed = false;
+    CurveBank voices, speakers, cabinets;
     // Two one-pole smoothers in series, so the level moves without a corner.
     double volumeA = 1.0, volume = 1.0, volumeCoeff = 1.0;
     CutFilter lowCut { BandType::lowCut }, highCut { BandType::highCut };

@@ -45,6 +45,8 @@ constexpr std::array<SlotInfo, LowVolumeAmpSimProcessor::numSlots> slots { {
     { "vibratoMode", 6, "Vibrato Effect" },
     { "vibratoSpeed", 6, "Vibrato Speed" },
     { "vibratoDepth", 6, "Vibrato Depth" },
+    { "cabinet", 18, "Cabinet" },
+    { "drive", 19, "Drive" },
 } };
 
 // Which knob a tone control is, so that Knob 3 is Bass on every amp.
@@ -52,9 +54,9 @@ size_t slotForTone (const juce::String& name)
 {
     using P = LowVolumeAmpSimProcessor;
     return name == "Treble" ? P::knob1
-         : name == "Mid" || name == "Middle" || name == "Hi-Mid" ? P::knob2
+         : name == "Mid" || name == "Middle" || name == "Hi-Mid" || name == "FAC" ? P::knob2
          : name == "Bass" ? P::knob3
-         : P::knob4; // Presence, Cut, Lo-Mid
+         : P::knob4; // Presence, Cut, Lo-Mid, HF Drive, the Gretsch's Volume
 }
 } // namespace
 
@@ -161,7 +163,8 @@ std::vector<LowVolumeAmpSimProcessor::AmpControls> LowVolumeAmpSimProcessor::cre
             const juce::String name (knobNames[i]);
             const auto slot = c.toneSlots[i] = slotForTone (name);
             jassert (! c.used[slot]); // two of the amp's knobs would share a parameter
-            use (slot, (float) (amp.toneReference[i] * 10.0), name.toLowerCase());
+            // Master is already saved as "volume".
+            use (slot, (float) (amp.toneReference[i] * 10.0), name == "Volume" ? juce::String ("ampVolume") : name.toLowerCase());
             c.names[slot] = "Knob " + juce::String (slot + 1) + ": " + name;
         }
         if (lvas::hasBrightSwitch (amp.toneCircuit))
@@ -180,6 +183,7 @@ std::vector<LowVolumeAmpSimProcessor::AmpControls> LowVolumeAmpSimProcessor::cre
         use (lowCutSlope, lc != nullptr ? (float) slopeIndex (lc->slopeDbPerOct) : 0.0f);
         use (highCutFreq, hc != nullptr ? (float) hc->freqHz : 12000.0f);
         use (highCutSlope, hc != nullptr ? (float) slopeIndex (hc->slopeDbPerOct) : 0.0f);
+        use (drive, 0.0f);     // clean, as it was before there was a Drive
         use (artifacts, 0.0f); // off: the stage leaves the audio untouched
         use (volume, 0.0f);
 
@@ -195,6 +199,8 @@ std::vector<LowVolumeAmpSimProcessor::AmpControls> LowVolumeAmpSimProcessor::cre
             use (vibratoSpeed, 6.0f);
             use (vibratoDepth, 7.0f);
         }
+        if (amp.cabinet.hasChoice)
+            use (cabinet, amp.cabinet.builtClosed ? 1.0f : 0.0f);
 
         for (size_t s = 0; s < numSlots; ++s)
             if (! c.used[s])
@@ -238,7 +244,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
 
     // Version hints mark when a parameter was added (1 cuts, 2 AC30 tone, 3 amp choice,
     // 4 Artifacts, 5 Master, 6 channels and vibrato, 7 speakers, 17 one set of controls for
-    // every amp, replacing the other amps' own), so hosts keep earlier ones in order.
+    // every amp, replacing the other amps' own, 18 cabinets, 19 Drive), so hosts keep earlier ones in order.
     layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ampParamId, 3 }, "Amp", ampNames, 0,
                                                               juce::AudioParameterChoiceAttributes().withMeta (true))); // it moves the others
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { sensitivityId, 4 }, "Sensitivity",
@@ -285,6 +291,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
     addFloat (vibratoSpeed, speedRange,
               juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " Hz"; }));
     addFloat (vibratoDepth, knobRange, knobAttrs);
+    addChoice (cabinet, cabinetNames());
+    addFloat (drive, knobRange, knobAttrs);
     return layout;
 }
 
@@ -382,6 +390,7 @@ lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const
         s.channel = juce::jlimit (0, (int) amp.channels.size() - 1, juce::roundToInt (value (channel)));
     if (own.used[speaker])
         s.speaker = own.speakerFromChoice (juce::roundToInt (value (speaker)));
+    s.closedBack = on (cabinet);
     if (own.used[vibratoMode])
     {
         s.vibrato.mode = (lvas::VibratoMode) juce::jlimit (0, 3, juce::roundToInt (value (vibratoMode)));
@@ -392,6 +401,7 @@ lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const
         s.tone[k] = value (own.toneSlots[k]) / 10.0;
     s.bright = on (switch1);
     s.contour = on (switch2);
+    s.drive = value (drive) / 10.0;
     s.artifacts = value (artifacts) / 10.0;
     s.sensitivityDb = sensitivityParam->load();
     s.lowCutHz = value (lowCutFreq);

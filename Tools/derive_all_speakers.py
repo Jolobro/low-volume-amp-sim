@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Gives every amp the speakers of every other one.
 
-usage: derive_all_speakers.py                 adds whichever of SPEAKERS each amp in Amps/ lacks
+usage: derive_all_speakers.py [AMP ...]       adds whichever of SPEAKERS each amp in Amps/ lacks (or just those amps)
+       derive_all_speakers.py --level AMP ...  then evens out how loud AMP's speakers are by "AmpTool speakers", which
+                                              measures plucked notes. Only for amps that haven't been released
+       derive_all_speakers.py --level-one SPEAKER AMP ...   the same for just that speaker, when it's the new one
        derive_all_speakers.py --roland DIR    works out the JC-40's speaker first, from the "My Amplifiers"
                                               presets in DIR, into roland_estimate_curve.json
 
@@ -9,7 +12,8 @@ Speakers already listed keep their place and their sound, because saved projects
 To redo one, take it out of the amp's file (only before a release) and run this again. Each is stored as the
 change from the speaker the amp's voice was recorded or built with, levelled to the same loudness.
 
-Three of the curves aren't published ones for the speaker in question:
+The Fane F70 is traced from the graph on Fane's product page. It's a current model that stands for the purple-backed Fanes
+in 1970s Hiwatts, which have no published curve. Four curves aren't published ones for the speaker in question:
 
     Fender Special Design    the Deluxe 85's own. Its blue label doesn't name the maker. Eminence's Legend
                              1258 stands in for it. Seen through the Deluxe Reverb's SM57 preset, the
@@ -20,17 +24,24 @@ Three of the curves aren't published ones for the speaker in question:
                              better than the RE20, Beta 58A or AT4033 do.
     Ampeg SVT 8x10           Eminence's Legend B810, their replacement for sealed 8x10 cabinets, stands in for the
                              Eminences that Ampeg used. Only the speaker: the cabinet's bass is in the GK's Low Cut.
+    Alnico Blue + horns      Celestion's Blue plus an estimate of the AC100 cabinet's two horns (derive_ac100.py).
 
 Differences involving any of them are smoothed to 0.3 octave, so only their broad shape is used.
 """
 import json
 import math
 import os
+import re
+import subprocess
 import sys
 from multiprocessing import Pool
 
+import derive_ac100
 import derive_bluesbreaker
+import derive_deleo
 import derive_deville
+import derive_gallagher
+import derive_jcm800
 import derive_triaxis
 from derive_channel import FREQS, bell_db, fit_bells, loudness, voice_db
 from derive_jc40 import stack_db as jazz_db
@@ -39,14 +50,16 @@ from derive_twin import DELUXE_SOURCE, HERE, TWIN_SOURCE, drive_db, fit_coil, lo
 from ffp_to_json import convert
 
 # Name in the menu, the amp it belongs to, and its curve. New ones are added in this order.
-SPEAKERS = [("Greenbacks", "AC30, Bluesbreaker", "G12M Greenback"), ("Alnico Blue", "AC30", "Celestion Blue"),
+SPEAKERS = [("Greenbacks", "AC30, Bluesbreaker", "G12M Greenback"), ("Alnico Blue", "AC30, AC50", "Celestion Blue"),
             ("Jensen C12K", "Twin, Deluxe", "Jensen C12K"), ("Jensen C12N", "Twin", "Jensen C12N"),
-            ("Jensen N12K", "Twin", "Jensen N12K"), ("Celestion V-Type", "Twin", "V-Type"),
-            ("Celestion A-Type", "DeVille", "A-Type"), ("Vintage 30", "Trem-O-Verb", "Vintage 30"),
-            ("G12M-70", "TriAxis", "G12M-70"), ("G12T-75", "TriAxis", "G12T-75"),
+            ("Jensen N12K", "Twin", "Jensen N12K"), ("Celestion V-Type", "Twin, SV20", "V-Type"),
+            ("Celestion A-Type", "DeVille, Blues Jr", "A-Type"), ("Vintage 30", "Trem-O-Verb", "Vintage 30"),
+            ("G12M-70", "TriAxis", "G12M-70"), ("G12T-75", "TriAxis, JCM800/900", "G12T-75"),
             ("Fender Special Design", "Deluxe 85", "Legend 1258"), ("Roland Heavy-Duty", "JC-40", "Roland estimate"),
-            ("Ampeg SVT 8x10", "GK 800RB", "Legend B810")]
-STAND_INS = {"Legend 1258", "Roland estimate", "Legend B810"}
+            ("Ampeg SVT 8x10", "GK 800RB", "Legend B810"), ("Fane F70", "Hiwatt", "Fane F70"),
+            ("Jensen C8R", "Gretsch 6150", "Jensen C8R"),
+            ("Alnico Blue + horns", "AC100", "Blue + Midax")]
+STAND_INS = {"Legend 1258", "Roland estimate", "Legend B810", "Blue + Midax"}
 
 # What each amp's output stage makes of a speaker's impedance. Left out, as before, for the AC30 and the Deluxe 85,
 # for the JC-40, whose power amp's drawing wasn't found, and for the GK 800RB, whose transistors don't react to it.
@@ -56,11 +69,24 @@ OUTPUTS = {"bluesbreaker": lambda f, c: output_db(f, c, derive_bluesbreaker.OPEN
            "deville": lambda f, c: output_db(f, c, derive_deville.GAIN, derive_deville.feedback(f, 0.5)),
            "triaxis": lambda f, c: output_db(f, c, derive_triaxis.GAIN, derive_triaxis.FEEDBACK),
            "tremoverb": lambda f, c: output_db(f, c, MESA_GAIN, presence_feedback(f, 0.5))}
-AMPS = ["ac30", "deluxe85", "deluxereverb", "deville", "jc40", "tremoverb", "triaxis", "twin", "gk800rb", "bluesbreaker"]
+OUTPUTS.update({amp: output for amp, (_, _, _, _, output) in {**derive_gallagher.AMPS, **derive_deleo.AMPS, **derive_ac100.AMPS, **derive_jcm800.AMPS}.items()})
+AMPS = ["ac30", "deluxe85", "deluxereverb", "deville", "jc40", "tremoverb", "triaxis", "twin", "gk800rb", "bluesbreaker", *derive_gallagher.AMPS, *derive_deleo.AMPS, *derive_ac100.AMPS, *derive_jcm800.AMPS]
 CLOSE_ENOUGH, LOOSEST, LARGEST_BELL = 1.3, 2.0, 12.0  # dB. Large bells that cancel each other are inexact near the top at 44.1 kHz
 # (bells, gain weight) for pairs whose first good fit is over AmpTool's 0.5 dB at 16 kHz and 44.1 kHz.
 PICKED = {("jc40", "Jensen C12K"): [(11, 0.3)], ("jc40", "Jensen N12K"): [(11, 0.15)], ("jc40", "Celestion A-Type"): [(8, 0.05)],
-          ("jc40", "G12M-70"): [(9, 0.15)], ("jc40", "Fender Special Design"): [(10, 0.15)], ("jc40", "Ampeg SVT 8x10"): [(14, 0.5)], ("deluxe85", "Jensen C12K"): [(11, 0.05)]}
+          ("jc40", "G12M-70"): [(9, 0.15)], ("jc40", "Fender Special Design"): [(10, 0.15)], ("jc40", "Ampeg SVT 8x10"): [(14, 0.5)], ("deluxe85", "Jensen C12K"): [(11, 0.05)], ("bluesjunior", "Jensen C12N"): [(15, 0.1)],
+          ("ac50", "Jensen N12K"): [(12, 0.3)], ("ac50", "Ampeg SVT 8x10"): [(14, 0.7)], ("deluxe85", "Fane F70"): [(10, 0.3)],
+          ("jcm900", "Jensen C12K"): [(8, 0.3)], ("jcm900", "Jensen N12K"): [(9, 0.15)], ("jcm900", "Fender Special Design"): [(12, 0.15)],
+          ("jcm900", "Ampeg SVT 8x10"): [(11, 0.15)], ("sv20", "Jensen N12K"): [(12, 0.3)], ("sv20", "Ampeg SVT 8x10"): [(14, 0.7)],
+          ("valvestate", "Jensen N12K"): [(14, 0.5)], ("valvestate", "Ampeg SVT 8x10"): [(12, 0.15)],
+          ("deville", "Jensen C8R"): [(16, 0.3)], ("gretsch6150", "Vintage 30"): [(15, 0.3)],
+          ("gretsch6150", "Celestion V-Type"): [(15, 0.3), (13, 0.3), (12, 0.3)], ("gretsch6150", "Ampeg SVT 8x10"): [(9, 0.15), (10, 0.3)],
+          ("ac100", "Jensen C12K"): [(14, 0.6)], ("ac100", "Jensen N12K"): [(12, 0.6)], ("ac100", "Celestion V-Type"): [(8, 0.15)],
+          ("ac100", "Celestion A-Type"): [(11, 0.15)], ("ac100", "Vintage 30"): [(10, 0.3)], ("ac100", "Ampeg SVT 8x10"): [(12, 0.15)],
+          ("jcm800", "Alnico Blue"): [(9, 0.3)], ("jcm800", "Jensen C12K"): [(13, 0.3)], ("jcm800", "Jensen N12K"): [(15, 0.1)],
+          ("jcm800", "Celestion A-Type"): [(14, 0.4)], ("jcm800", "G12M-70"): [(13, 0.15)], ("jcm800", "Roland Heavy-Duty"): [(12, 0.05)],
+          ("jcm800", "Ampeg SVT 8x10"): [(12, 0.05)], ("jcm800", "Jensen C8R"): [(13, 0.3)],
+          ("valvestate", "Alnico Blue + horns"): [(12, 0.05)]}
 ROLAND = os.path.join(HERE, "roland_estimate_curve.json")
 
 
@@ -86,6 +112,9 @@ def all_curves():
     curves["Legend 1258"] = load("eminence_curves.json")["Legend 1258"], typical
     eminence = load("eminence_curves.json")
     curves["Legend B810"] = eminence["Legend B810"], fit_coil([20 * 1000 ** (i / 120) for i in range(1, 120)], eminence["Legend B810 ohms"], [6.9, 100, 52, 14, 6, 0.65])[0]
+    fane = load("fane_curves.json")
+    curves["Fane F70"] = fane["Fane F70"], fit_coil([20 * 1000 ** (i / 120) for i in range(1, 120)], fane["Fane F70 ohms"], [7, 280, 71, 14, 6, 0.65])[0]
+    curves["Blue + Midax"] = derive_ac100.with_horns(celestion["Celestion Blue"]), [*typical, *derive_ac100.HORN_LOAD]
     if os.path.exists(ROLAND):
         curves["Roland estimate"] = load("roland_estimate_curve.json")["Roland estimate"], typical
     return curves
@@ -160,19 +189,44 @@ def job(args):
         kind += ", with Eminence's Legend 1258 standing in for Fender's"
     if "Legend B810" in (own[2], key):
         kind += ", with Eminence's Legend B810 standing in for Ampeg's"
+    if "Blue + Midax" in (own[2], key):
+        kind += ", with the AC100's horns estimated"
     speaker = {"name": name, "from": origin, "source": f"{name} minus {own[0]}, from {kind} (Tools/derive_all_speakers.py)",
                "outputGainDb": round(offset + level, 2), "bands": bells}
     return amp_id, name, speaker, f"{len(bells)} bells, max error {worst:.2f} dB, " + "  ".join(f"{FREQS[i]:.0f}: {change[i] + level:+.1f}" for i in range(12, 100, 12))
 
 
+def level(amp_ids, only=None):
+    tool = os.path.join(HERE, "..", "build", "AmpTool_artefacts", "Release", "AmpTool")
+    for amp_id in amp_ids:
+        path = os.path.join(HERE, "..", "Amps", f"{amp_id}.json")
+        report = subprocess.run([tool, "speakers", path], capture_output=True, text=True).stdout
+        with open(path, encoding="utf-8") as f:
+            amp = json.load(f)
+        for speaker in amp["speakers"][1:]:
+            if only and speaker["name"] != only:
+                continue
+            label = re.escape(f"{speaker['name']} ({speaker['from']}) on ")
+            off = [float(v) for v in re.findall(rf"^ *level +{label}.*?([-+][0-9.]+) dB loudness", report, re.M)]
+            speaker["outputGainDb"] = round(speaker["outputGainDb"] - (min(off) + max(off)) / 2, 2)  # the middle of the channels
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(amp, f, indent=2)
+            f.write("\n")
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--level":
+        return level(sys.argv[2:])
+    if len(sys.argv) > 3 and sys.argv[1] == "--level-one":
+        return level(sys.argv[3:], sys.argv[2])
     if len(sys.argv) == 3 and sys.argv[1] == "--roland":
         estimate_roland(sys.argv[2])
-    elif len(sys.argv) != 1:
+    chosen = [] if "--roland" in sys.argv else sys.argv[1:]
+    if not set(chosen) <= set(AMPS):
         sys.exit(__doc__)
     curves = all_curves()
     amps, jobs = {}, []
-    for amp_id in AMPS:
+    for amp_id in chosen or AMPS:
         with open(os.path.join(HERE, "..", "Amps", f"{amp_id}.json"), encoding="utf-8") as f:
             amp = amps[amp_id] = json.load(f)
         if "speakers" not in amp:  # listed before the voices, as in the other files
@@ -183,23 +237,25 @@ def main():
         listed = [s["name"] for s in amp["speakers"]]
         own = next(s for s in SPEAKERS if s[0] == listed[0])
         voice = amp["voices"][amp["channels"][0]["voice"] if "channels" in amp else "refined"]
-        # The Marshall's two channels differ so much that a speaker is levelled for both. The others' were done on the main one.
-        voices = list(amp["voices"].values()) if amp_id == "bluesbreaker" else [voice]
+        # These amps' two channels differ so much that a speaker is levelled for both. The others' were done on the main one.
+        voices = list(amp["voices"].values()) if amp_id == "bluesbreaker" or amp_id in derive_gallagher.AMPS else [voice]
         jobs += [(amp_id, voices, own, s, curves) for s in SPEAKERS if s[0] not in listed]
-    failed = False
+    failed = set()
     with Pool(8) as pool:
         for amp_id, name, speaker, report in pool.imap(job, jobs, chunksize=1):  # in order
             print(f"{amp_id:13} {name:22} {report}", flush=True)
             if speaker is None:
-                failed = True
+                failed.add(amp_id)
             else:
                 amps[amp_id]["speakers"].append(speaker)
-    if failed:
-        sys.exit("nothing written")
     for amp_id, amp in amps.items():
+        if amp_id in failed:
+            continue  # all or nothing for each amp, so that the order stays right
         with open(os.path.join(HERE, "..", "Amps", f"{amp_id}.json"), "w", encoding="utf-8") as f:
             json.dump(amp, f, indent=2)
             f.write("\n")
+    if failed:
+        sys.exit(f"not written: {', '.join(sorted(failed))}")
 
 
 if __name__ == "__main__":

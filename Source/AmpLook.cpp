@@ -32,8 +32,8 @@ void shadow (juce::Graphics& g, float x, float y, float radius, float strength)
     g.fillEllipse (x - radius, y - radius, radius * 2.0f, radius * 2.0f);
 }
 
-// One seamless tile of pebbled black vinyl, lit from the top left.
-juce::Image makeTolex()
+// One seamless tile of pebbled vinyl, black or orange, lit from the top left.
+juce::Image makeTolex (bool orange)
 {
     constexpr int n = 256;
     juce::Random rng (7);
@@ -56,7 +56,7 @@ juce::Image makeTolex()
         {
             const float slope = at (h, x + 1, y + 1) - at (h, x - 1, y - 1);
             const auto v = (juce::uint8) juce::jlimit (14.0f, 92.0f, 38.0f + 190.0f * slope);
-            px.setPixelColour (x, y, Colour (v, v, (juce::uint8) (v + 3)));
+            px.setPixelColour (x, y, orange ? Colour (0xffe8650f).withMultipliedBrightness (0.68f + (float) v / 118.0f) : Colour (v, v, (juce::uint8) (v + 3)));
         }
     return img;
 }
@@ -134,20 +134,69 @@ void drawLedDigits (juce::Graphics& g, const juce::String& text, Rect area)
     }
 }
 
-juce::Font sans (float size, const char* style = "Medium") { return juce::Font (juce::FontOptions ("Helvetica Neue", style, size)); }
+// A dyed knob's version of one of the plain one's shades, from nearly black to white: the same light and shadow in
+// another colour. A black knob is lifted a lot, or the colour would hardly show.
+Colour dyed (Colour shade, Colour dye, bool blackKnob)
+{
+    if (dye.isTransparent())
+        return shade;
+    const float light = shade.getBrightness(), t = blackKnob ? 0.3f + 2.9f * light : 1.2f * light;
+    const auto full = t < 1.0f ? Colours::black.interpolatedWith (dye, t) : dye.interpolatedWith (Colours::white, juce::jmin (0.75f, (t - 1.0f) * (blackKnob ? 0.5f : 2.6f)));
+    return full.withAlpha (shade.getAlpha());
+}
+
+// ---- Lettering ----
+// Windows has none of these typefaces but Georgia. There, each is replaced by the nearest
+// one that comes with Windows, sized so its capitals are as tall and as wide, so everything
+// still fits. Build with LVAS_WINDOWS_FONTS=1 to see it on the Mac (except the brush script).
+#ifndef LVAS_WINDOWS_FONTS
+ #define LVAS_WINDOWS_FONTS JUCE_WINDOWS
+#endif
+
+juce::Font font (const char* family, const char* style, float size, float width = 1.0f)
+{
+    return juce::Font (juce::FontOptions (family, style, size).withHorizontalScale (width));
+}
+
+juce::Font georgia (float size) { return font ("Georgia", "Bold", size); }
+
+#if LVAS_WINDOWS_FONTS
+juce::Font sans (float size, const char* style = "Medium")
+{
+    const juce::String s (style);
+    if (s == "Condensed Bold")
+        return font ("Arial", "Bold", size * 0.952f, 0.77f);
+    return font ("Arial", s == "Medium" ? "Regular" : style, size * 0.935f);
+}
+juce::Font futura (float size, const char* style) { return font ("Trebuchet MS", juce::String (style) == "Medium" ? "Regular" : style, size * 0.935f); }
+juce::Font copperplate (float size) { return font ("Georgia", "Bold", size * 0.895f, 1.18f); }
+juce::Font rounded (float size)     { return font ("Arial", "Bold", size * 0.982f); }
+juce::Font brush (float size)       { return font ("Segoe Script", "Bold", size * 0.9f, 0.8f); }
+#else
+juce::Font sans (float size, const char* style = "Medium") { return font ("Helvetica Neue", style, size); }
+juce::Font futura (float size, const char* style) { return font ("Futura", style, size); }
+juce::Font copperplate (float size) { return font ("Copperplate", "Bold", size); }
+juce::Font rounded (float size)     { return font ("Arial Rounded MT Bold", "Regular", size); }
+juce::Font brush (float size)       { return font ("Brush Script MT", "Italic", size); }
+#endif
 } // namespace
 
 // ---- AmpLook ---------------------------------------------------------------------
 
 AmpLook::AmpLook (const lvas::AmpModel& amp)
-    : vox (amp.look == lvas::AmpLookType::voxPanel),
+    : vox (amp.look == lvas::AmpLookType::voxPanel || amp.look == lvas::AmpLookType::voxGreyPanel),
+      voxGrey (amp.look == lvas::AmpLookType::voxGreyPanel),
       mesa (amp.look == lvas::AmpLookType::mesaPanel || amp.look == lvas::AmpLookType::rackPanel),
       rack (amp.look == lvas::AmpLookType::rackPanel),
       blackface (amp.look == lvas::AmpLookType::blackPanel),
       hotRod (amp.look == lvas::AmpLookType::hotRodPanel),
       jazz (amp.look == lvas::AmpLookType::jazzPanel),
       krueger (amp.look == lvas::AmpLookType::kruegerPanel),
-      plexi (amp.look == lvas::AmpLookType::plexiPanel),
+      hiwatt (amp.look == lvas::AmpLookType::hiwattPanel),
+      orange (amp.look == lvas::AmpLookType::orangePanel),
+      whitePiping (amp.look == lvas::AmpLookType::jcmPanel),
+      blackCloth (amp.look == lvas::AmpLookType::goldPanel || whitePiping),
+      plexi (amp.look == lvas::AmpLookType::plexiPanel || orange || blackCloth),
       vibrato (amp.hasVibrato()),
       bright (lvas::hasBrightSwitch (amp.toneCircuit)),
       contour (lvas::hasContourSwitch (amp.toneCircuit)),
@@ -157,14 +206,14 @@ AmpLook::AmpLook (const lvas::AmpModel& amp)
       toneCount (lvas::toneKnobCount (amp.toneCircuit)),
       brightName (lvas::brightSwitchName (amp.toneCircuit)),
       toneNames (lvas::toneKnobNames (amp.toneCircuit)),
-      ink (vox ? 0xfff2dfb4 : mesa ? 0xfff3eddc : hotRod ? 0xfff4f3ee : plexi ? 0xfff6efdc : 0xffeef0f1),
+      ink (voxGrey ? 0xfff1f1ec : vox ? 0xfff2dfb4 : mesa ? 0xfff3eddc : hotRod ? 0xfff4f3ee : plexi ? 0xfff6efdc : 0xffeef0f1),
       panelInk (plexi ? Colour (0xff17130c) : ink)
 {
     if (amp.channels.size() > 1)
         for (const auto& c : amp.channels)
             jackNames.insert (plexi ? -1 : 0, plexi ? "Input " + c.name : c.name); // see layout::jackPlace
 
-    const auto dark = vox ? Colour (0xff2a100c) : Colour (0xff1a1b1d);
+    const auto dark = vox && ! voxGrey ? Colour (0xff2a100c) : Colour (0xff1a1b1d);
     setColour (juce::ComboBox::textColourId, ink);
     setColour (juce::Label::textColourId, panelInk);
     setColour (juce::Label::textWhenEditingColourId, ink);
@@ -175,7 +224,7 @@ AmpLook::AmpLook (const lvas::AmpModel& amp)
     setColour (juce::CaretComponent::caretColourId, ink);
     setColour (juce::PopupMenu::backgroundColourId, dark);
     setColour (juce::PopupMenu::textColourId, ink);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, Colour (vox ? 0xff7c2b22 : rack ? 0xffa3231a : mesa ? 0xffb35a10 : blackface ? 0xff5d6468 : hotRod ? 0xff7d7354 : jazz ? 0xff7d6a35 : krueger ? 0xff4d6370 : plexi ? 0xff8a6a2c : 0xffb3231a));
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, Colour (voxGrey ? 0xff6b7075 : vox ? 0xff7c2b22 : rack ? 0xffa3231a : mesa ? 0xffb35a10 : blackface ? 0xff5d6468 : hotRod ? 0xff7d7354 : jazz ? 0xff7d6a35 : krueger ? 0xff4d6370 : hiwatt ? 0xff5a5e62 : orange ? 0xffc4540c : plexi ? 0xff8a6a2c : 0xffb3231a));
     setColour (juce::PopupMenu::highlightedTextColourId, Colours::white);
     setColour (juce::BubbleComponent::backgroundColourId, dark);
     setColour (juce::BubbleComponent::outlineColourId, ink.withAlpha (0.5f));
@@ -186,31 +235,33 @@ AmpLook::AmpLook (const lvas::AmpModel& amp)
 
 juce::Font AmpLook::nameFont (float size) const
 {
+    if (orange) // heavy, rounded capitals
+        return rounded (size * 0.98f).withExtraKerningFactor (0.04f);
     if (blackface || plexi) // brush lettering, like the panel's
-        return juce::Font (juce::FontOptions ("Brush Script MT", "Italic", size * 1.3f));
+        return brush (size * 1.3f);
     if (mesa) // wide, engraved capitals, like the maker's plate
-        return juce::Font (juce::FontOptions ("Copperplate", "Bold", size > 22.0f ? size * 0.96f : size * 0.82f));
+        return copperplate (size > 22.0f ? size * 0.96f : size * 0.82f);
     if (hotRod) // the small capitals on its badge
         return size > 22.0f ? sans (size * 1.08f, "Condensed Bold").withExtraKerningFactor (0.07f) : sans (size * 0.92f, "Condensed Bold").withExtraKerningFactor (0.02f);
-    if (krueger) // wide, plain capitals
+    if (krueger || hiwatt) // wide, plain capitals
         return sans (size, "Bold").withExtraKerningFactor (0.06f);
     if (jazz) // the narrow capitals of its name plate
         return sans (size * 1.1f, "Condensed Bold").withExtraKerningFactor (0.02f);
-    return vox ? juce::Font (juce::FontOptions ("Georgia", "Bold", size)) : sans (size, "Bold Italic");
+    return vox ? georgia (size) : sans (size, "Bold Italic");
 }
 
 juce::Font AmpLook::labelFont (float size) const
 {
     if (blackface)
-        return juce::Font (juce::FontOptions ("Futura", "Bold", size - 1.5f)).withExtraKerningFactor (0.05f);
+        return futura (size - 1.5f, "Bold").withExtraKerningFactor (0.05f);
     if (mesa)
         return sans (size - 1.5f, "Bold").withExtraKerningFactor (0.02f);
-    if (hotRod || jazz || krueger || plexi)
-        return sans (jazz || krueger || plexi ? size - 1.0f : size, "Bold").withExtraKerningFactor (0.02f);
-    return vox ? juce::Font (juce::FontOptions ("Georgia", "Bold", size - 1.5f)).withExtraKerningFactor (0.09f) : sans (size, "Bold");
+    if (hotRod || jazz || krueger || hiwatt || plexi)
+        return sans (jazz || krueger || hiwatt || plexi ? size - 1.0f : size, "Bold").withExtraKerningFactor (0.02f);
+    return vox ? georgia (size - 1.5f).withExtraKerningFactor (0.09f) : sans (size, "Bold");
 }
 
-juce::Font AmpLook::valueFont() const { return sans (14.0f); }
+juce::Font AmpLook::valueFont (float size) const { return sans (size); }
 
 juce::ColourGradient AmpLook::trim (Rect r) const
 {
@@ -218,8 +269,14 @@ juce::ColourGradient AmpLook::trim (Rect r) const
         return vertical (r, Colour (0xfff4f4f0), Colour (0xffeeeeea), Colour (0xffdededa));
     if (mesa) // grey piping
         return vertical (r, Colour (0xff85888c), Colour (0xff66696d), Colour (0xff505357));
-    if (plexi) // white piping
+    if (orange) // the cream edge of its panel, and dark round the cloth
+        return vertical (r, Colour (0xff4a3a2a), Colour (0xff35281c), Colour (0xff251b12));
+    if (blackCloth && ! whitePiping) // gold piping
+        return vertical (r, Colour (0xffd9bb80), Colour (0xffb8954f), Colour (0xff8d6e35));
+    if (plexi || hiwatt) // white piping
         return vertical (r, Colour (0xfff3f0e6), Colour (0xffe4e0d3), Colour (0xffc9c4b4));
+    if (voxGrey) // white piping
+        return vertical (r, Colour (0xfff3f1ea), Colour (0xffdcdad2), Colour (0xffb9b7af));
     return vox ? vertical (r, Colour (0xfff0d89a), Colour (0xffb98f45), Colour (0xff7d5c25)) : chrome (r);
 }
 
@@ -227,8 +284,10 @@ juce::ColourGradient AmpLook::panelFill (Rect r) const
 {
     if (blackface)
         return vertical (r, Colour (0xff1b1b1d), Colour (0xff131315), Colour (0xff0d0d0f));
-    if (jazz || krueger)
+    if (jazz || krueger || hiwatt)
         return vertical (r, Colour (0xff161719), Colour (0xff0f1011), Colour (0xff0b0b0c));
+    if (orange) // cream
+        return vertical (r, Colour (0xfff5efdf), Colour (0xffece5d1), Colour (0xffded5bd));
     if (plexi) // gold
         return vertical (r, Colour (0xffd9bb80), Colour (0xffcdac6d), Colour (0xffbb985a));
     if (hotRod)
@@ -237,6 +296,8 @@ juce::ColourGradient AmpLook::panelFill (Rect r) const
         return vertical (r, Colour (0xff1d1d1f), Colour (0xff161618), Colour (0xff101012));
     if (mesa)
         return vertical (r, Colour (0xff2a2a2e), Colour (0xff232327), Colour (0xff1b1b1e));
+    if (voxGrey)
+        return vertical (r, Colour (0xff777b80), Colour (0xff686c71), Colour (0xff55595d));
     return vox ? vertical (r, Colour (0xff7c2b22), Colour (0xff6a2019), Colour (0xff4e1510))
                : vertical (r, Colour (0xff2b2c2f), Colour (0xff1f2022), Colour (0xff131315));
 }
@@ -245,7 +306,7 @@ void AmpLook::drawLettering (juce::Graphics& g, const juce::String& text, float 
 {
     g.setColour (panelInk);
     g.setFont (labelFont (size));
-    g.drawText (vox || mesa || blackface || hotRod || jazz || krueger || plexi ? text.toUpperCase() : text, area, just, false);
+    g.drawText (vox || mesa || blackface || hotRod || jazz || krueger || hiwatt || plexi ? text.toUpperCase() : text, area, just, false);
 }
 
 void AmpLook::drawTicks (juce::Graphics& g, int x, int y, int radius, bool numbers) const
@@ -295,8 +356,8 @@ void AmpLook::drawTicks (juce::Graphics& g, int x, int y, int radius, bool numbe
             g.drawLine ({ around (cx, cy, r + 5.0f, a), around (cx, cy, r + (numbers ? 9.0f : 11.0f), a) }, 1.5f);
         if (numbers)
         {
-            const auto p = around (cx, cy, r + 18.0f, a);
-            g.setFont (hotRod ? sans (15.0f, "Condensed Bold") : sans (12.5f, "Bold"));
+            const auto p = around (cx, cy, r + 16.0f, a);
+            g.setFont (hotRod ? sans (15.0f, "Condensed Bold") : sans (12.0f, "Bold"));
             g.drawText (juce::String (i), Rect (p.x - 12.0f, p.y - 8.0f, 24.0f, 16.0f), juce::Justification::centred, false);
         }
     }
@@ -307,7 +368,27 @@ void AmpLook::drawGrille (juce::Graphics& g, Rect area) const
     juce::Graphics::ScopedSaveState saved (g);
     g.reduceClipRegion (area.toNearestInt());
 
-    if (vox) // brown diamonds
+    if (voxGrey) // black, crossed by thin threads: white one way, red and green the other
+    {
+        g.fillAll (Colour (0xff131416));
+        juce::Random rng (9);
+        for (float y = area.getY(); y < area.getBottom(); y += 2.0f) // its weave
+        {
+            g.setColour (Colours::white.withAlpha (0.015f + 0.02f * rng.nextFloat()));
+            g.fillRect (area.getX(), y, area.getWidth(), 1.0f);
+        }
+        constexpr float w = 26.0f, h = 36.0f;
+        const float drop = area.getHeight(), run = drop * w / h;
+        int i = 0;
+        for (float x = area.getX() - run - w; x < area.getRight() + run + w; x += w, ++i)
+        {
+            g.setColour (Colour (i % 2 == 0 ? 0xffb0564e : 0xff5b9a78));
+            g.drawLine (x, area.getY(), x + run, area.getBottom(), 1.1f);
+            g.setColour (Colour (0xffc9c9c4));
+            g.drawLine (x, area.getY(), x - run, area.getBottom(), 1.1f);
+        }
+    }
+    else if (vox) // brown diamonds
     {
         g.fillAll (Colour (0xff3f271a));
         constexpr float w = 26.0f, h = 36.0f;
@@ -371,6 +452,51 @@ void AmpLook::drawGrille (juce::Graphics& g, Rect area) const
                 }
             }
         }
+    }
+    else if (orange) // brown basket weave, with a pale fleck
+    {
+        g.fillAll (Colour (0xff2c2219));
+        juce::Random rng (11);
+        constexpr float cell = 7.0f;
+        int row = 0;
+        for (float y = area.getY(); y < area.getBottom(); y += cell, ++row)
+        {
+            int col = row;
+            for (float x = area.getX(); x < area.getRight(); x += cell, ++col)
+                for (int thread = 0; thread < 3; ++thread)
+                {
+                    const float along = 0.6f + (float) thread * 2.1f, level = 0.75f + 0.25f * rng.nextFloat();
+                    g.setColour (Colour (thread == 1 ? 0xffb09468 : 0xff7a5f42).withMultipliedBrightness (level));
+                    if (col % 2 == 0)
+                        g.fillRect (x + 0.3f, y + along, cell - 0.6f, 1.4f);
+                    else
+                        g.fillRect (x + along, y + 0.3f, 1.4f, cell - 0.6f);
+                }
+        }
+    }
+    else if (hiwatt) // salt and pepper: grey and white flecks on black
+    {
+        g.fillAll (Colour (0xff1c1d1f));
+        juce::Random rng (13);
+        for (float y = area.getY(); y < area.getBottom(); y += 2.0f)
+            for (float x = area.getX(); x < area.getRight(); x += 2.5f)
+            {
+                const float v = rng.nextFloat();
+                g.setColour (Colour (v > 0.8f ? 0xffd3d5d5 : v > 0.42f ? 0xff85888a : 0xff34363a).withAlpha (0.55f + 0.4f * rng.nextFloat()));
+                g.fillRect (x, y + 0.2f, 2.1f, 1.4f);
+            }
+    }
+    else if (blackCloth) // fine and nearly plain
+    {
+        g.fillAll (Colour (0xff101011));
+        juce::Random rng (15);
+        int row = 0;
+        for (float y = area.getY(); y < area.getBottom(); y += 2.5f, ++row)
+            for (float x = area.getX() - (row % 2 == 0 ? 0.0f : 1.5f); x < area.getRight(); x += 3.0f)
+            {
+                g.setColour (Colours::white.withAlpha (0.07f + 0.08f * rng.nextFloat()));
+                g.fillRect (x, y, 1.9f, 1.1f);
+            }
     }
     else if (plexi) // black and white: rows of short pale threads with dark lines between them
     {
@@ -463,14 +589,14 @@ void AmpLook::drawGrille (juce::Graphics& g, Rect area) const
 
 void AmpLook::drawBackground (juce::Graphics& g) const
 {
-    g.setFillType (juce::FillType (makeTolex(), juce::AffineTransform::scale (0.5f)));
+    g.setFillType (juce::FillType (makeTolex (orange), juce::AffineTransform::scale (0.5f)));
     g.fillRect (0, 0, layout::width, layout::height);
 
     // Panel, with faint horizontal brushing.
     const auto panel = layout::panel.toFloat();
     juce::DropShadow (Colours::black.withAlpha (0.7f), 10, { 0, 3 }).drawForRectangle (g, layout::panel);
     if (hotRod || plexi) // just an edge: the real panel is set into the covering
-        g.setColour (Colour (plexi ? 0xff5e4a25 : 0xff3c3d40));
+        g.setColour (Colour (orange ? 0xff3a2a18 : plexi ? 0xff5e4a25 : 0xff3c3d40));
     else
         g.setGradientFill (trim (panel));
     g.fillRoundedRectangle (panel, 5.0f);
@@ -484,10 +610,10 @@ void AmpLook::drawBackground (juce::Graphics& g) const
         const float x = face.getX() + rng.nextFloat() * face.getWidth() * 0.5f;
         g.fillRect (x, y, face.getRight() - x - rng.nextFloat() * face.getWidth() * 0.4f, 0.5f);
     }
-    if (jazz) // slate green behind the tone controls, as on the real one, and gold behind Artifacts and Master instead of its chorus
+    if (jazz) // slate green behind the tone controls, as on the real one, and gold behind Drive, Artifacts and Master instead of its chorus
     {
         const float top = face.getY() + 8.0f, height = (float) layout::dividerY - top - 8.0f;
-        const float left = face.getX() + 8.0f, middle = (float) (layout::toneX (toneCount, toneCount - 1, false) + layout::artifactsX) * 0.5f, right = (float) layout::levelMeter.getX() - 14.0f;
+        const float left = face.getX() + 8.0f, middle = (float) (layout::toneX (toneCount, toneCount - 1, false) + layout::driveX) * 0.5f, right = (float) layout::levelMeter.getX() - 14.0f;
         const Rect slate (left, top, middle - left - 2.0f, height), gold (middle + 2.0f, top, right - middle - 2.0f, height);
         g.setGradientFill (vertical (slate, Colour (0xff3a4a4a), Colour (0xff334242), Colour (0xff2b3838)));
         g.fillRect (slate);
@@ -496,7 +622,8 @@ void AmpLook::drawBackground (juce::Graphics& g) const
         g.setColour (ink.withAlpha (0.8f)); // lines between the knobs
         for (size_t i = 0; i + 1 < layout::bigToneKnobs (toneCount, krueger); ++i)
             g.fillRect ((float) (layout::toneX (toneCount, i, false) + layout::toneX (toneCount, i + 1, false)) * 0.5f - 0.6f, top + 10.0f, 1.2f, height - 20.0f);
-        g.fillRect ((float) (layout::artifactsX + layout::masterX) * 0.5f - 0.6f, top + 10.0f, 1.2f, height - 20.0f);
+        for (auto [a, b] : { std::pair { layout::driveX, layout::artifactsX }, std::pair { layout::artifactsX, layout::masterX } })
+            g.fillRect ((float) (a + b) * 0.5f - 0.6f, top + 10.0f, 1.2f, height - 20.0f);
     }
     if (krueger) // the grey strip its controls are on
     {
@@ -505,7 +632,7 @@ void AmpLook::drawBackground (juce::Graphics& g) const
         g.fillRoundedRectangle (strip, 3.0f);
 
         // The bracket over the tone controls.
-        const float left = strip.getX() + 6.0f, right = (float) layout::toneX (toneCount, toneCount - 1, true) + 47.0f, y = strip.getY() + 16.0f;
+        const float left = strip.getX() + 6.0f, right = (float) layout::toneX (toneCount, toneCount - 1, true) + 43.0f, y = strip.getY() + 16.0f;
         const Rect title ((left + right) * 0.5f - 82.0f, y - 8.0f, 164.0f, 16.0f);
         g.setColour (ink);
         for (auto [from, to] : { std::pair { left, title.getX() }, std::pair { title.getRight(), right } })
@@ -515,7 +642,7 @@ void AmpLook::drawBackground (juce::Graphics& g) const
         g.setFont (sans (12.0f, "Bold").withExtraKerningFactor (0.03f));
         g.drawText ("ACTIVE EQUALIZATION", title, juce::Justification::centred, false);
     }
-    if (rack || (! blackface && ! mesa && ! hotRod && ! jazz && ! krueger && ! plexi)) // the others have none showing
+    if (rack || (! blackface && ! mesa && ! hotRod && ! jazz && ! krueger && ! hiwatt && ! plexi)) // the others have none showing
     for (auto corner : { face.getTopLeft().translated (14, 14), face.getTopRight().translated (-14, 14),
                          face.getBottomLeft().translated (14, -14), face.getBottomRight().translated (-14, -14) })
         drawScrew (g, corner.x, corner.y);
@@ -537,7 +664,7 @@ void AmpLook::drawBackground (juce::Graphics& g) const
         drawTicks (g, x, layout::bigY, layout::toneRadius, true);
         drawLettering (g, toneNames[i], 17.0f, centred (x, layout::bigLabelY), juce::Justification::centred);
     }
-    for (auto [x, text] : { std::pair { layout::artifactsX, "Artifacts" }, std::pair { layout::masterX, "Master" } })
+    for (auto [x, text] : { std::pair { layout::driveX, "Drive" }, std::pair { layout::artifactsX, "Artifacts" }, std::pair { layout::masterX, "Master" } })
     {
         drawTicks (g, x, layout::bigY, layout::artifactsRadius, true);
         drawLettering (g, text, 17.0f, centred (x, layout::bigLabelY), juce::Justification::centred);
@@ -591,9 +718,9 @@ void AmpLook::drawBackground (juce::Graphics& g) const
     }
     drawGrille (g, grille.reduced (5.0f)); // just what the EQ view covers
 
-    if (blackface || mesa || hotRod || jazz || krueger || plexi)
+    if (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi)
     {
-        if (! hotRod && ! krueger && ! plexi) // other controls are in its place
+        if (! hotRod && ! krueger && ! hiwatt && ! plexi) // other controls are in its place
             drawLogo (g);
         if (jackNames.isEmpty()) // otherwise the jacks are in its place
         {
@@ -622,28 +749,30 @@ const juce::Image& AmpLook::getBackground (float scale)
 }
 
 // The black Fenders' and the Mesa's knobs.
-void AmpLook::drawKnobCap (juce::Graphics& g, float cx, float cy, float r, float a, bool numbers) const
+void AmpLook::drawKnobCap (juce::Graphics& g, float cx, float cy, float r, float a, bool numbers, Colour dye) const
 {
+    auto metalOf = [dye] (juce::uint32 c) { return dyed (Colour (c), dye, false); };
+    auto blackOf = [dye] (juce::uint32 c) { return dyed (Colour (c), dye, true); };
     auto disc = [&] (float radius) { return Rect (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f); };
 
     if (mesa) // a chrome dome, with everything around it reflected in the rim
     {
         r *= 0.94f;
         shadow (g, cx + r * 0.12f, cy + r * 0.2f, r * 1.22f, 0.85f);
-        g.setGradientFill ({ Colour (0xff5d6063), cx, cy - r, Colour (0xff2b2d2f), cx, cy + r, false });
+        g.setGradientFill ({ metalOf (0xff5d6063), cx, cy - r, metalOf (0xff2b2d2f), cx, cy + r, false });
         g.fillEllipse (disc (r));
 
         // The rim: dark above, where it mirrors the panel, and bright at the sides and below.
-        juce::ColourGradient rim (Colour (0xff17181a), cx, cy - r * 0.94f, Colour (0xffb9bcc0), cx, cy + r * 0.94f, false);
-        rim.addColour (0.2, Colour (0xff3a3c40));
-        rim.addColour (0.42, Colour (0xffe9ecee));
-        rim.addColour (0.62, Colour (0xff9da0a5));
-        rim.addColour (0.8, Colour (0xfffafbfb));
-        rim.addColour (0.92, Colour (0xff6c6f73));
+        juce::ColourGradient rim (metalOf (0xff17181a), cx, cy - r * 0.94f, metalOf (0xffb9bcc0), cx, cy + r * 0.94f, false);
+        rim.addColour (0.2, metalOf (0xff3a3c40));
+        rim.addColour (0.42, metalOf (0xffe9ecee));
+        rim.addColour (0.62, metalOf (0xff9da0a5));
+        rim.addColour (0.8, metalOf (0xfffafbfb));
+        rim.addColour (0.92, metalOf (0xff6c6f73));
         g.setGradientFill (rim);
         g.fillEllipse (disc (r * 0.94f));
-        juce::ColourGradient top (Colour (0xffa9acb4), cx - r * 0.1f, cy - r * 0.16f, Colour (0xff85888f).withAlpha (0.0f), cx + r * 0.62f, cy + r * 0.1f, true);
-        top.addColour (0.72, Colour (0xff8f929a));
+        juce::ColourGradient top (metalOf (0xffa9acb4), cx - r * 0.1f, cy - r * 0.16f, metalOf (0xff85888f).withAlpha (0.0f), cx + r * 0.62f, cy + r * 0.1f, true);
+        top.addColour (0.72, metalOf (0xff8f929a));
         g.setGradientFill (top);
         g.fillEllipse (disc (r * 0.72f));
 
@@ -661,11 +790,11 @@ void AmpLook::drawKnobCap (juce::Graphics& g, float cx, float cy, float r, float
     // Black, with the scale on a skirt that turns under the panel's pointer.
     const float skirt = r * 1.2f;
     shadow (g, cx, cy + r * 0.08f, r * 1.3f, 0.9f);
-    juce::ColourGradient body (Colour (0xff3a3a3d), cx - skirt * 0.4f, cy - skirt * 0.6f, Colour (0xff0b0b0c), cx + skirt * 0.5f, cy + skirt, true);
-    body.addColour (0.5, Colour (0xff1a1a1c));
+    juce::ColourGradient body (blackOf (0xff3a3a3d), cx - skirt * 0.4f, cy - skirt * 0.6f, blackOf (0xff0b0b0c), cx + skirt * 0.5f, cy + skirt, true);
+    body.addColour (0.5, blackOf (0xff1a1a1c));
     g.setGradientFill (body);
     g.fillEllipse (disc (skirt));
-    g.setColour (Colour (0xff4a4a4e));
+    g.setColour (blackOf (0xff4a4a4e));
     g.drawEllipse (disc (skirt - 0.5f), 1.0f);
 
     g.setColour (ink);
@@ -680,7 +809,7 @@ void AmpLook::drawKnobCap (juce::Graphics& g, float cx, float cy, float r, float
         juce::Graphics::ScopedSaveState saved (g);
         const auto p = around (cx, cy, skirt * 0.82f, f);
         g.addTransform (juce::AffineTransform::rotation (f, p.x, p.y));
-        g.setFont (juce::Font (juce::FontOptions ("Futura", "Medium", r * 0.36f)));
+        g.setFont (futura (r * 0.36f, "Medium"));
         g.drawText (juce::String (i), Rect (p.x - 12.0f, p.y - 8.0f, 24.0f, 16.0f), juce::Justification::centred, false);
     }
 
@@ -706,15 +835,16 @@ void AmpLook::drawKnobCap (juce::Graphics& g, float cx, float cy, float r, float
 
 // The TriAxis has buttons and numeric displays instead of knobs, so these are knobs with a
 // display in the middle. The small ones have no room for it.
-void AmpLook::drawRackKnob (juce::Graphics& g, float cx, float cy, float r, float a, const juce::String& readout) const
+void AmpLook::drawRackKnob (juce::Graphics& g, float cx, float cy, float r, float a, const juce::String& readout, Colour dye) const
 {
+    auto blackOf = [dye] (juce::uint32 c) { return dyed (Colour (c), dye, true); };
     auto disc = [&] (float radius) { return Rect (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f); };
     shadow (g, cx, cy + r * 0.13f, r * 1.22f, 0.85f);
-    juce::ColourGradient edge (Colour (0xff6a6c70), cx, cy - r, Colour (0xff0a0a0b), cx, cy + r, false);
-    edge.addColour (0.35, Colour (0xff2b2c2f));
+    juce::ColourGradient edge (blackOf (0xff6a6c70), cx, cy - r, blackOf (0xff0a0a0b), cx, cy + r, false);
+    edge.addColour (0.35, blackOf (0xff2b2c2f));
     g.setGradientFill (edge);
     g.fillEllipse (disc (r));
-    g.setGradientFill ({ Colour (0xff303135), cx - r * 0.3f, cy - r * 0.6f, Colour (0xff141416), cx + r * 0.4f, cy + r * 0.8f, false });
+    g.setGradientFill ({ blackOf (0xff303135), cx - r * 0.3f, cy - r * 0.6f, blackOf (0xff141416), cx + r * 0.4f, cy + r * 0.8f, false });
     g.fillEllipse (disc (r * 0.91f));
 
     g.setColour (ink);
@@ -727,24 +857,25 @@ void AmpLook::drawRackKnob (juce::Graphics& g, float cx, float cy, float r, floa
 }
 
 // The Jazz Chorus's: black and fluted, with a cap of spun aluminium and a white pointer. The
-// Marshall's have a larger cap, in gold, with a black line across its edge for a pointer.
-void AmpLook::drawJazzKnob (juce::Graphics& g, float cx, float cy, float r, float a) const
+// Marshall's have a larger cap, in gold, with a black line across its edge for a pointer. The Orange's cap is black.
+void AmpLook::drawJazzKnob (juce::Graphics& g, float cx, float cy, float r, float a, Colour dye) const
 {
+    auto blackOf = [dye] (juce::uint32 c) { return dyed (Colour (c), dye, true); };
     auto disc = [&] (float radius) { return Rect (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f); };
     shadow (g, cx, cy + r * 0.1f, r * 1.2f, 0.85f);
-    juce::ColourGradient body (Colour (0xff3b3b3e), cx - r * 0.4f, cy - r * 0.6f, Colour (0xff070708), cx + r * 0.5f, cy + r, true);
-    body.addColour (0.5, Colour (0xff19191b));
+    juce::ColourGradient body (blackOf (0xff3b3b3e), cx - r * 0.4f, cy - r * 0.6f, blackOf (0xff070708), cx + r * 0.5f, cy + r, true);
+    body.addColour (0.5, blackOf (0xff19191b));
     g.setGradientFill (body);
     g.fillEllipse (disc (r));
     for (int i = 0; i < 32; ++i)
     {
         const float f = a + juce::MathConstants<float>::twoPi * ((float) i + 0.5f) / 32.0f;
-        g.setColour (Colour (0xff4a4a4e).withAlpha (0.5f + 0.4f * std::cos (f + 0.6f)));
+        g.setColour (blackOf (0xff4a4a4e).withAlpha (0.5f + 0.4f * std::cos (f + 0.6f)));
         g.drawLine ({ around (cx, cy, r * 0.98f, f), around (cx, cy, r * 0.8f, f) }, r * 0.04f);
     }
 
     const float cap = r * (plexi ? 0.7f : 0.55f);
-    const Colour metal (plexi ? 0xffa87f3a : 0xff8b8f92), shine (plexi ? 0xfffff0c4 : 0xfffafbfb);
+    const Colour metal = orange ? blackOf (0xff232326) : Colour (plexi ? 0xffa87f3a : 0xff8b8f92), shine = orange ? blackOf (0xff5a5b60) : Colour (plexi ? 0xfffff0c4 : 0xfffafbfb);
     g.setColour (Colour (0xff050506));
     g.fillEllipse (disc (cap * 1.12f));
     // Turned metal shines in wedges, which stay put while the knob turns.
@@ -758,13 +889,13 @@ void AmpLook::drawJazzKnob (juce::Graphics& g, float cx, float cy, float r, floa
         wedge.addPieSegment (disc (cap), from, to, 0.0f);
         g.fillPath (wedge);
     }
-    g.setColour (Colour (plexi ? 0xff6e5120 : 0xff5d6063));
+    g.setColour (Colour (orange ? 0xff0c0c0e : plexi ? 0xff6e5120 : 0xff5d6063));
     g.drawEllipse (disc (cap), 0.8f);
 
     juce::Path line;
     line.startNewSubPath (around (cx, cy, r * (plexi ? 0.64f : 0.95f), a));
     line.lineTo (around (cx, cy, r * (plexi ? 0.2f : 0.64f), a));
-    g.setColour (plexi ? Colour (0xff17130c) : Colours::white);
+    g.setColour (plexi && ! orange ? Colour (0xff17130c) : Colours::white);
     g.strokePath (line, juce::PathStrokeType (r * 0.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
@@ -776,7 +907,7 @@ void AmpLook::drawLogo (juce::Graphics& g) const
     auto script = [&] (const juce::String& text, float size, float x, float y, float degrees, float outline)
     {
         juce::GlyphArrangement glyphs;
-        glyphs.addFittedText (juce::Font (juce::FontOptions ("Brush Script MT", "Italic", size)), text, x - 100.0f, y - size * 0.5f, 200.0f, size, juce::Justification::centred, 1);
+        glyphs.addFittedText (brush (size), text, x - 100.0f, y - size * 0.5f, 200.0f, size, juce::Justification::centred, 1);
         juce::Path p;
         glyphs.createPath (p);
         p.applyTransform (juce::AffineTransform::rotation (juce::degreesToRadians (degrees), x, y));
@@ -812,11 +943,11 @@ void AmpLook::drawLogo (juce::Graphics& g) const
     if (rack) // the preamp over the power amp
     {
         g.setColour (ink);
-        g.setFont (juce::Font (juce::FontOptions ("Copperplate", "Bold", 25.0f)));
-        g.drawText ("TRIAXIS", Rect (area.getX(), cy - 27.0f, area.getWidth(), 26.0f), juce::Justification::centred, false);
+        g.setFont (copperplate (25.0f));
+        g.drawText (modelWords[0].toUpperCase(), Rect (area.getX(), cy - 27.0f, area.getWidth(), 26.0f), juce::Justification::centred, false);
         g.fillRect (cx - 46.0f, cy + 1.0f, 92.0f, 1.2f);
         g.setFont (sans (11.5f, "Bold").withExtraKerningFactor (0.06f));
-        g.drawText ("STRATEGY 500", Rect (area.getX(), cy + 6.0f, area.getWidth(), 15.0f), juce::Justification::centred, false);
+        g.drawText (modelWords.size() > 1 ? modelWords[modelWords.size() - 1].toUpperCase() + " CLASSIC" : juce::String ("STRATEGY 500"), Rect (area.getX(), cy + 6.0f, area.getWidth(), 15.0f), juce::Justification::centred, false);
         return;
     }
 
@@ -848,7 +979,7 @@ void AmpLook::drawLogo (juce::Graphics& g) const
     g.fillRoundedRectangle (bar.expanded (1.5f), 5.0f);
     g.setColour (ink);
     g.drawRoundedRectangle (bar, 4.0f, 1.2f);
-    g.setFont (juce::Font (juce::FontOptions ("Copperplate", "Bold", 9.6f)));
+    g.setFont (copperplate (9.6f));
     g.drawText ("TREM-O-VERB", bar, juce::Justification::centred, false);
     script ("Rectifier", 35.0f, cx, cy + 1.0f, -8.0f, 5.0f);
 }
@@ -860,23 +991,27 @@ void AmpLook::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, f
     const float r = juce::jmin (area.getWidth(), area.getHeight()) / 2.6f; // leaves room for the shadow
     const float a = knobs::angle (pos);
 
+    const auto role = (KnobColour) (int) slider.getProperties().getWithDefault ("knobColour", 0);
+    const bool allRed = ! (vox || mesa || blackface || hotRod || jazz || krueger || hiwatt || plexi); // the Deluxe 85: Drive has to be something else
+    const auto dye = role == KnobColour::drive ? Colour (allRed ? 0xffffa21c : 0xffe8261a) : role == KnobColour::artifacts ? Colour (0xff2b7cf0) : Colour();
+
     if (rack)
     {
         const double value = slider.getValue();
         const bool off = slider.getTextFromValue (value) == "Off"; // Master, turned right down
-        drawRackKnob (g, cx, cy, r, a, r < 30.0f ? juce::String() : off ? juce::String ("oFF") : juce::String (std::abs (value) < 0.05 ? 0.0 : value, 1));
+        drawRackKnob (g, cx, cy, r, a, r < 30.0f ? juce::String() : off ? juce::String ("oFF") : juce::String (std::abs (value) < 0.05 ? 0.0 : value, 1), dye);
         return;
     }
 
-    if (jazz || krueger || plexi)
+    if (jazz || krueger || hiwatt || plexi)
     {
-        drawJazzKnob (g, cx, cy, r, a);
+        drawJazzKnob (g, cx, cy, r, a, dye);
         return;
     }
 
     if (blackface || mesa)
     {
-        drawKnobCap (g, cx, cy, r, a, r > 30.0f);
+        drawKnobCap (g, cx, cy, r, a, r > 30.0f, dye);
         return;
     }
 
@@ -885,8 +1020,9 @@ void AmpLook::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, f
     if (vox || hotRod) // chicken-head: black, or ivory on the Hot Rod
     {
         const float base = r * 0.82f;
-        juce::ColourGradient body (Colour (hotRod ? 0xfffdf8e6 : 0xff55565a), cx - base * 0.35f, cy - base * 0.5f, Colour (hotRod ? 0xff8c8468 : 0xff08080a), cx + base * 0.8f, cy + base, true);
-        body.addColour (0.6, Colour (hotRod ? 0xffe3dabb : 0xff1d1d1f));
+        auto shade = [&] (juce::uint32 ivory, juce::uint32 black) { return hotRod && ! dye.isTransparent() ? dyed (Colour (ivory).withMultipliedBrightness (0.86f), dye, false) : dyed (Colour (hotRod ? ivory : black), dye, true); };
+        juce::ColourGradient body (shade (0xfffdf8e6, 0xff55565a), cx - base * 0.35f, cy - base * 0.5f, shade (0xff8c8468, 0xff08080a), cx + base * 0.8f, cy + base, true);
+        body.addColour (0.6, shade (0xffe3dabb, 0xff1d1d1f));
         g.setGradientFill (body);
         g.fillEllipse (cx - base, cy - base, base * 2.0f, base * 2.0f);
 
@@ -898,32 +1034,34 @@ void AmpLook::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, f
         head.quadraticTo (-r * 0.46f, 0.0f, -r * 0.3f, -r * 0.35f);
         head.closeSubPath();
         head.applyTransform (juce::AffineTransform::rotation (a).translated (cx, cy));
-        g.setGradientFill ({ Colour (hotRod ? 0xfffffcef : 0xff37373b), cx - r * 0.6f, cy - r * 0.6f, Colour (hotRod ? 0xffd6ccaa : 0xff151517), cx + r * 0.6f, cy + r * 0.6f, false });
+        g.setGradientFill ({ shade (0xfffffcef, 0xff37373b), cx - r * 0.6f, cy - r * 0.6f, shade (0xffd6ccaa, 0xff151517), cx + r * 0.6f, cy + r * 0.6f, false });
         g.fillPath (head);
-        g.setColour (Colour (hotRod ? 0xffa39a7c : 0xff5c5d62));
+        g.setColour (shade (0xffa39a7c, 0xff5c5d62));
         g.strokePath (head, juce::PathStrokeType (1.0f));
-        g.setColour (Colour (hotRod ? 0xff26241d : 0xfff4ead2));
+        g.setColour (hotRod && dye.isTransparent() ? Colour (0xff26241d) : Colour (0xfff4ead2));
         g.drawLine ({ around (cx, cy, r * 1.04f, a), around (cx, cy, r * 0.3f, a) }, r * 0.07f);
         return;
     }
 
-    // Red, with a fluted edge.
-    auto redFill = [&] (float radius)
+    // Red, with a fluted edge. Dyed, the same with other colours in place of its light, middle and dark reds.
+    const bool plain = dye.isTransparent();
+    const Colour light = plain ? Colour (0xffff6a55) : dye.brighter (0.5f), middle = plain ? Colour (0xffcb2318) : dye.darker (0.12f), dark = plain ? Colour (0xff78100a) : dye.darker (1.3f);
+    auto fill = [&] (float radius)
     {
-        juce::ColourGradient body (Colour (0xffff6a55), cx - radius * 0.3f, cy - radius * 0.45f, Colour (0xff78100a), cx + radius * 0.75f, cy + radius * 0.8f, true);
-        body.addColour (0.5, Colour (0xffcb2318));
+        juce::ColourGradient body (light, cx - radius * 0.3f, cy - radius * 0.45f, dark, cx + radius * 0.75f, cy + radius * 0.8f, true);
+        body.addColour (0.5, middle);
         g.setGradientFill (body);
         g.fillEllipse (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
     };
-    redFill (r);
-    g.setColour (Colour (0xff6d0d08));
+    fill (r);
+    g.setColour (plain ? Colour (0xff6d0d08) : dark);
     for (int i = 0; i < 28; ++i)
     {
         const float f = a + juce::MathConstants<float>::twoPi * ((float) i + 0.5f) / 28.0f; // turns with the knob
         g.drawLine ({ around (cx, cy, r * 0.99f, f), around (cx, cy, r * 0.85f, f) }, 1.4f);
     }
-    redFill (r * 0.75f);
-    g.setColour (Colour (0xff8d150d));
+    fill (r * 0.75f);
+    g.setColour (plain ? Colour (0xff8d150d) : dark.brighter (0.2f));
     g.drawEllipse (cx - r * 0.75f, cy - r * 0.75f, r * 1.5f, r * 1.5f, 1.0f);
     juce::Path line;
     const auto from = around (cx, cy, r * 0.94f, a), to = around (cx, cy, r * 0.26f, a);
@@ -941,7 +1079,7 @@ void AmpLook::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int
     {
         g.setGradientFill (trim (area));
         g.fillRoundedRectangle (area, 5.0f);
-        g.setColour (blackface || mesa || hotRod || jazz || krueger || plexi ? Colour (hover ? 0xff2c2d30 : 0xff121214) : Colour (hover ? 0xff2a231d : 0xff17120f));
+        g.setColour (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi ? Colour (hover ? 0xff2c2d30 : 0xff121214) : Colour (hover ? 0xff2a231d : 0xff17120f));
         g.fillRoundedRectangle (area.reduced (3.0f), 3.5f);
         drawArrow (g, area.getRight() - 24.0f, area.getCentreY(), area.getHeight() > 40.0f ? 6.0f : 4.5f, ink);
         return;
@@ -966,7 +1104,7 @@ juce::Font AmpLook::getComboBoxFont (juce::ComboBox& box)
 {
     if (box.getTitle() == "Speakers" && box.getWidth() < layout::speakers.getWidth())
         return sans (13.5f, "Bold"); // above the EQ curve: the longest name with its amp has to fit
-    if (box.getProperties()["badge"] && (blackface || mesa || hotRod || jazz || krueger || plexi) && box.getTitle() != "Amp")
+    if (box.getProperties()["badge"] && (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi) && box.getTitle() != "Amp")
         return labelFont (hotRod ? 14.5f : 17.0f); // only the amp's name is in its lettering
     return box.getProperties()["badge"] ? nameFont ((float) box.getHeight() * 0.35f + 8.5f) : sans (13.5f);
 }
@@ -976,7 +1114,7 @@ void AmpLook::drawButtonBackground (juce::Graphics& g, juce::Button& button, con
     const auto area = button.getLocalBounds().toFloat();
     g.setGradientFill (trim (area));
     g.fillRoundedRectangle (area, 4.0f);
-    if (blackface || mesa || hotRod || jazz || krueger || plexi)
+    if (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi)
         g.setColour (Colour (down ? 0xff3b3c40 : hover ? 0xff2c2d30 : 0xff121214));
     else
         g.setColour (Colour (down ? 0xff3a3129 : hover ? 0xff2a231d : 0xff17120f));

@@ -20,6 +20,123 @@
     "softenDb": 2.8,
     "note": "dB with the knob at 10. Four 6L6GCs, a solid state rectifier, big transformers and strong feedback: the stiffest of the tube amps, between the Deluxe 85 and the AC30."
   },
+  "drive": {
+    "note": "Clean until late, then all at once: four 6L6s, 85 W and strong feedback. The power amp and its inverter do most of it. See Tools/derive_drive.py.",
+    "power": {
+      "type": "pushPull",
+      "tube": "6L6GC",
+      "pairs": 2,
+      "supply": 460,
+      "screen": 458,
+      "bias": 52,
+      "load": 2,
+      "speaker": 4,
+      "feedback": 0.1087,
+      "source": 50,
+      "inverter": {
+        "type": "longTail",
+        "tube": "12AT7",
+        "plate": 91,
+        "load": 220,
+        "milliamps": 4.36,
+        "idle": 145
+      },
+      "loaded": {
+        "supply": 420,
+        "screen": 385,
+        "bias": 53
+      },
+      "attackMs": 15,
+      "releaseMs": 80
+    },
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "triode",
+            "tube": "12AX7",
+            "supply": 410,
+            "plate": 100,
+            "cathode": 1.5,
+            "source": 34
+          },
+          {
+            "type": "tone"
+          },
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 70,
+            "taper": 0.1
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 90000,
+            "poleHz": 25359.3
+          },
+          {
+            "type": "triode",
+            "tube": "12AX7",
+            "supply": 410,
+            "plate": 100,
+            "cathode": 1.64,
+            "source": 60,
+            "couplingNf": 47,
+            "leak": 1000
+          },
+          {
+            "type": "gain",
+            "amount": 0.0433
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 90000,
+            "poleHz": 15215.6
+          },
+          {
+            "type": "triode",
+            "tube": "12AX7",
+            "supply": 410,
+            "plate": 100,
+            "cathode": 1.64,
+            "load": 36,
+            "source": 100
+          },
+          {
+            "type": "gain",
+            "amount": 0.49
+          },
+          {
+            "type": "gain",
+            "amount": 0.47619
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 40.0,
+            "poleHz": 84
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 90000,
+            "poleHz": 25000
+          }
+        ],
+        "levelDb": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -0.0,
+          -0.1,
+          -0.1,
+          0.2,
+          1.2,
+          3.1,
+          5.6
+        ]
+      }
+    ]
+  },
   "speakers": [
     {
       "name": "Jensen C12K",
@@ -91,7 +208,7 @@
     },
     {
       "name": "Celestion V-Type",
-      "from": "Twin",
+      "from": "Twin, SV20",
       "source": "Celestion V-Type minus Jensen C12K, from the makers' published responses and impedances (Tools/derive_twin.py)",
       "outputGainDb": 2.85,
       "bands": [
@@ -347,7 +464,7 @@
     },
     {
       "name": "Alnico Blue",
-      "from": "AC30",
+      "from": "AC30, AC50",
       "source": "Alnico Blue minus Jensen C12K, from published responses (Tools/derive_all_speakers.py)",
       "outputGainDb": 1.86,
       "bands": [
@@ -432,7 +549,7 @@
     },
     {
       "name": "Celestion A-Type",
-      "from": "DeVille",
+      "from": "DeVille, Blues Jr",
       "source": "Celestion A-Type minus Jensen C12K, from published responses (Tools/derive_all_speakers.py)",
       "outputGainDb": 0.14,
       "bands": [
@@ -574,7 +691,7 @@
     },
     {
       "name": "G12T-75",
-      "from": "TriAxis",
+      "from": "TriAxis, JCM800/900",
       "source": "G12T-75 minus Jensen C12K, from published responses (Tools/derive_all_speakers.py)",
       "outputGainDb": 3.98,
       "bands": [
@@ -813,8 +930,291 @@
           "slope": 12
         }
       ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus Jensen C12K, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": -2.37,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 47.1573,
+          "q": 1.34116,
+          "gain": 9.99006,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15188.7739,
+          "q": 0.50818,
+          "gain": 0.13447,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15964.2111,
+          "q": 0.50489,
+          "gain": 0.09084,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14038.7802,
+          "q": 0.64433,
+          "gain": 0.75057,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1815.2282,
+          "q": 0.27064,
+          "gain": 0.98018,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2043.5401,
+          "q": 4,
+          "gain": -2.33145,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1379.0111,
+          "q": 4,
+          "gain": -5.25895,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 798.9342,
+          "q": 0.53538,
+          "gain": 1.91235,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3361.1566,
+          "q": 1.32306,
+          "gain": 2.82982,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5691.6303,
+          "q": 3.38851,
+          "gain": 4.78823,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10140.6169,
+          "q": 1.57999,
+          "gain": -1.50622,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus Jensen C12K, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": 5.49,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 85.9511,
+          "q": 3.73368,
+          "gain": -2.53249,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 64.8419,
+          "q": 2.43023,
+          "gain": -3.62332,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 41.1167,
+          "q": 1.49344,
+          "gain": -3.93151,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 200.5327,
+          "q": 2.65314,
+          "gain": -2.42306,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 677.409,
+          "q": 1.26828,
+          "gain": -3.46751,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2270.2961,
+          "q": 3.98667,
+          "gain": -3.6055,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1213.9017,
+          "q": 4,
+          "gain": -3.50439,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 336.6894,
+          "q": 1.43952,
+          "gain": -4.50525,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5734.2209,
+          "q": 0.10153,
+          "gain": -3.5165,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5922.1846,
+          "q": 1.71528,
+          "gain": 7.51419,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7232.293,
+          "q": 2.22484,
+          "gain": 8.09559,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 41.1186,
+          "q": 1.49319,
+          "gain": -3.92643,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100",
+      "source": "Alnico Blue + horns minus Jensen C12K, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 7.06,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 139.6359,
+          "q": 0.89903,
+          "gain": -3.60552,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 474.2151,
+          "q": 2.11861,
+          "gain": -1.80301,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 338.169,
+          "q": 1.67075,
+          "gain": -3.18436,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 139.6356,
+          "q": 0.89904,
+          "gain": -3.60559,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 62.3331,
+          "q": 1.28857,
+          "gain": 2.71377,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14525.3922,
+          "q": 1.32431,
+          "gain": -9.19717,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1703.331,
+          "q": 1.07419,
+          "gain": -10.72842,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6735.607,
+          "q": 1.43535,
+          "gain": 9.32161,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1982.7687,
+          "q": 2.50018,
+          "gain": 3.56491,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 46.676,
+          "q": 0.38602,
+          "gain": -3.3434,
+          "slope": 12
+        }
+      ]
     }
   ],
+  "cabinet": {
+    "builtWith": "open",
+    "source": "A closed 4x12 minus an open back, calculated (Tools/derive_cabinet.py)",
+    "outputGainDb": 1.73,
+    "bands": [
+      {
+        "type": "bell",
+        "freq": 68.9579,
+        "q": 0.53996,
+        "gain": -5.93618,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 169.9683,
+        "q": 1.82476,
+        "gain": 4.14803,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 5076.305,
+        "q": 0.13206,
+        "gain": -1.49104,
+        "slope": 12
+      }
+    ]
+  },
   "voices": {
     "refined": {
       "source": "RE20 Deluxe Vib.ffp + the differences between Fender's AB763 Twin Reverb and Deluxe Reverb circuits (Tools/derive_twin.py)",

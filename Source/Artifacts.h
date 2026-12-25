@@ -35,7 +35,9 @@ public:
     // sensitivityDb shifts the level the stage reacts to, not the audio.
     void setTarget (double amount, double sensitivityDb) noexcept;
 
-    void process (float* const* channels, int numChannels, int numSamples) noexcept;
+    // 'key' is what to judge the playing by, if it isn't the audio itself: with Drive up, the clean amp's signal,
+    // because a distorted one hardly changes in level.
+    void process (float* const* channels, int numChannels, int numSamples, const float* const* key = nullptr) noexcept;
 
     // For the meters and tests, as of the last sample processed.
     double getLevelDb() const noexcept { return levelDb; }  // peak level, with sensitivity

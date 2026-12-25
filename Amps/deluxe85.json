@@ -19,6 +19,71 @@
     "softenDb": 1.4,
     "note": "dB with the knob at 10. Solid state: stiff, so very little of anything."
   },
+  "drive": {
+    "note": "An estimate, since no drawing was found: an op-amp with silicon diodes across it and the bass cut ahead of them, as in other small Fenders of the time. See Tools/derive_drive.py.",
+    "power": {
+      "type": "rails",
+      "gain": 70,
+      "top": 34,
+      "sharpness": 12
+    },
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "gain",
+            "amount": 0.12121
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 40.0,
+            "poleHz": 330
+          },
+          {
+            "type": "rails",
+            "gain": 6,
+            "top": 13,
+            "sharpness": 12
+          },
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 0,
+            "taper": 0.1
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 80000,
+            "poleHz": 10000
+          },
+          {
+            "type": "diodes",
+            "input": 10,
+            "feedback": 330,
+            "volts": 0.65,
+            "slope": 0.047,
+            "series": 2
+          },
+          {
+            "type": "tone"
+          }
+        ],
+        "levelDb": [
+          0.0,
+          0.4,
+          0.9,
+          1.8,
+          3.0,
+          4.6,
+          6.8,
+          9.2,
+          11.9,
+          14.8,
+          17.7
+        ]
+      }
+    ]
+  },
   "speakers": [
     {
       "name": "Fender Special Design",
@@ -154,7 +219,7 @@
     },
     {
       "name": "Alnico Blue",
-      "from": "AC30",
+      "from": "AC30, AC50",
       "source": "Alnico Blue minus Fender Special Design, from published responses, with Eminence's Legend 1258 standing in for Fender's (Tools/derive_all_speakers.py)",
       "outputGainDb": -2.42,
       "bands": [
@@ -410,7 +475,7 @@
     },
     {
       "name": "Celestion V-Type",
-      "from": "Twin",
+      "from": "Twin, SV20",
       "source": "Celestion V-Type minus Fender Special Design, from published responses, with Eminence's Legend 1258 standing in for Fender's (Tools/derive_all_speakers.py)",
       "outputGainDb": -2.01,
       "bands": [
@@ -467,7 +532,7 @@
     },
     {
       "name": "Celestion A-Type",
-      "from": "DeVille",
+      "from": "DeVille, Blues Jr",
       "source": "Celestion A-Type minus Fender Special Design, from published responses, with Eminence's Legend 1258 standing in for Fender's (Tools/derive_all_speakers.py)",
       "outputGainDb": 0.24,
       "bands": [
@@ -595,7 +660,7 @@
     },
     {
       "name": "G12T-75",
-      "from": "TriAxis",
+      "from": "TriAxis, JCM800/900",
       "source": "G12T-75 minus Fender Special Design, from published responses, with Eminence's Legend 1258 standing in for Fender's (Tools/derive_all_speakers.py)",
       "outputGainDb": -1.74,
       "bands": [
@@ -798,8 +863,235 @@
           "slope": 12
         }
       ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus Fender Special Design, from published responses, with Eminence's Legend 1258 standing in for Fender's (Tools/derive_all_speakers.py)",
+      "outputGainDb": -4.18,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 42.2357,
+          "q": 1.25443,
+          "gain": 2.19949,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 60.8106,
+          "q": 0.20952,
+          "gain": 1.54628,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 60.8107,
+          "q": 0.20952,
+          "gain": 1.54628,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 576.9771,
+          "q": 2.52542,
+          "gain": 2.1266,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 293.428,
+          "q": 1.14241,
+          "gain": 2.02974,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 42.2357,
+          "q": 1.25443,
+          "gain": 2.19949,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4662.2526,
+          "q": 1.98503,
+          "gain": 6.34673,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 364.4359,
+          "q": 1.26079,
+          "gain": 2.01531,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2233.1321,
+          "q": 1.74739,
+          "gain": -3.31763,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 8795.8888,
+          "q": 2.74801,
+          "gain": -1.85979,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus Fender Special Design, from published responses, with Eminence's Legend 1258 standing in for Fender's (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.1,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 48.7831,
+          "q": 0.46682,
+          "gain": -8.2954,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 12892.8736,
+          "q": 1.56892,
+          "gain": -2.56853,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 966.183,
+          "q": 2.16932,
+          "gain": -3.5606,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 621.8893,
+          "q": 1.03873,
+          "gain": -2.15658,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2526.8626,
+          "q": 1.4254,
+          "gain": -10.54759,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5579.3472,
+          "q": 1.05444,
+          "gain": 11.50293,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 125.0708,
+          "q": 1.39591,
+          "gain": 5.30898,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100",
+      "source": "Alnico Blue + horns minus Fender Special Design, from published responses, with Eminence's Legend 1258 standing in for Fender's, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -4.46,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 271.6708,
+          "q": 0.80707,
+          "gain": 3.86885,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 42.4966,
+          "q": 0.95379,
+          "gain": 4.47919,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 651.243,
+          "q": 1.47447,
+          "gain": 3.51812,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1692.1262,
+          "q": 0.82123,
+          "gain": -1.73351,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2812.4757,
+          "q": 1.74192,
+          "gain": -3.18374,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4800.6072,
+          "q": 1.37492,
+          "gain": 9.87093,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7260.7837,
+          "q": 1.48374,
+          "gain": 7.25193,
+          "slope": 12
+        }
+      ]
     }
   ],
+  "cabinet": {
+    "builtWith": "open",
+    "source": "A closed 4x12 minus an open back, calculated (Tools/derive_cabinet.py)",
+    "outputGainDb": -0.36,
+    "bands": [
+      {
+        "type": "bell",
+        "freq": 61.2046,
+        "q": 1.25745,
+        "gain": -5.53167,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 124.5442,
+        "q": 1.13339,
+        "gain": 3.1853,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 40.0,
+        "q": 2.7904,
+        "gain": -1.96621,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 4289.8947,
+        "q": 0.46581,
+        "gain": -0.04025,
+        "slope": 12
+      }
+    ]
+  },
   "voices": {
     "refined": {
       "source": "Deluxe 85.ffp",

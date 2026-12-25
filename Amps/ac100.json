@@ -1,0 +1,1463 @@
+{
+  "id": "ac100",
+  "name": "Vox AC100",
+  "order": 19,
+  "look": "voxGreyPanel",
+  "cones": 2,
+  "tone": {
+    "circuit": "ac100",
+    "reference": {
+      "treble": 5.0,
+      "bass": 5.0
+    },
+    "note": "Nominal knob positions (0-10) that reproduce the voice curve exactly. Component values are in Source/ToneStack.cpp, from the drawing named in Tools/derive_ac100.py."
+  },
+  "artifacts": {
+    "sagDb": 3.0,
+    "bloomDb": 1.4,
+    "lowGiveDb": 2.2,
+    "softenDb": 4.0,
+    "note": "dB with the knob at 10. Four EL34s at 100 W with no feedback, but fixed bias and a solid state rectifier: a little stiffer than the AC50. An estimate, to be tuned by ear."
+  },
+  "drive": {
+    "note": "Like the AC50 but with twice the power and a cooler first tube, so it holds on longer. No feedback. 47k at each EL34's grid softens the end of it. See Tools/derive_drive.py.",
+    "power": {
+      "type": "pushPull",
+      "tube": "EL34",
+      "pairs": 2,
+      "supply": 470,
+      "screen": 450,
+      "bias": 38,
+      "load": 1.75,
+      "speaker": 8,
+      "feedback": 0,
+      "source": 35,
+      "inverter": {
+        "type": "paraphase",
+        "tube": "12AU7",
+        "supply": 430,
+        "plate": 47,
+        "cathode": 3.0,
+        "load": 250,
+        "source": 200
+      },
+      "loaded": {
+        "supply": 425,
+        "screen": 345,
+        "bias": 38
+      },
+      "attackMs": 15,
+      "releaseMs": 90
+    },
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "triode",
+            "tube": "12AU7",
+            "supply": 270,
+            "plate": 100,
+            "cathode": 1.5,
+            "load": 500,
+            "source": 34
+          },
+          {
+            "type": "volume",
+            "pot": 500,
+            "source": 8,
+            "taper": 0.1
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 90000,
+            "poleHz": 25359.3
+          },
+          {
+            "type": "triode",
+            "tube": "12AX7",
+            "supply": 310,
+            "plate": 100,
+            "cathode": 1.5,
+            "source": 60,
+            "follower": 56,
+            "couplingNf": 47,
+            "leak": 500
+          },
+          {
+            "type": "tone"
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 90000,
+            "poleHz": 25000
+          }
+        ],
+        "levelDb": [
+          0.0,
+          0.0,
+          0.1,
+          0.3,
+          0.7,
+          1.4,
+          2.4,
+          4.0,
+          6.1,
+          8.7,
+          11.7
+        ]
+      }
+    ]
+  },
+  "channels": [
+    {
+      "name": "Deluxe",
+      "voice": "refined"
+    },
+    {
+      "name": "AC30",
+      "voice": "ac30"
+    }
+  ],
+  "speakers": [
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100"
+    },
+    {
+      "name": "Greenbacks",
+      "from": "AC30, Bluesbreaker",
+      "source": "Greenbacks minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 7.05,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 1.186,
+          "gain": -3.49859,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 170.4921,
+          "q": 0.19792,
+          "gain": -3.14861,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 440.8144,
+          "q": 0.48697,
+          "gain": -1.41516,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2169.8795,
+          "q": 2.03607,
+          "gain": -3.5132,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 182.7729,
+          "q": 0.22385,
+          "gain": -1.76674,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 436.184,
+          "q": 0.50328,
+          "gain": -1.24149,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1094.8182,
+          "q": 0.99312,
+          "gain": -2.46901,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7213.0799,
+          "q": 1.95988,
+          "gain": -7.91087,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14810.797,
+          "q": 1.96482,
+          "gain": 5.38599,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue",
+      "from": "AC30, AC50",
+      "source": "Alnico Blue minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -1.74,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 0.52216,
+          "gain": 1.00397,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 122.4899,
+          "q": 0.17538,
+          "gain": 1.76644,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 0.52945,
+          "gain": 1.25138,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7568.6515,
+          "q": 1.81304,
+          "gain": -5.26351,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15654.6901,
+          "q": 1.23949,
+          "gain": 6.26947,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4123.2381,
+          "q": 1.21883,
+          "gain": 4.06561,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 0.5887,
+          "gain": 4.06212,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12K",
+      "from": "Twin, Deluxe",
+      "source": "Jensen C12K minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -2.04,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 14253.3274,
+          "q": 1.93953,
+          "gain": 4.7617,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 95.6753,
+          "q": 2.65311,
+          "gain": -1.55224,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 233.3515,
+          "q": 1.03247,
+          "gain": 1.52061,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 163.0154,
+          "q": 2.53071,
+          "gain": 1.73915,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 163.0154,
+          "q": 2.53071,
+          "gain": 1.73915,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1426.8236,
+          "q": 3.36331,
+          "gain": 2.07339,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 743.6455,
+          "q": 2.05928,
+          "gain": -2.17573,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6958.1977,
+          "q": 2.53982,
+          "gain": -2.74012,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5200.8043,
+          "q": 1.26105,
+          "gain": -2.69466,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 95.8669,
+          "q": 2.67346,
+          "gain": -1.55336,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6059.5539,
+          "q": 1.79378,
+          "gain": -2.73941,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 63.4286,
+          "q": 0.94895,
+          "gain": -1.30203,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 163.0154,
+          "q": 2.53071,
+          "gain": 1.73915,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14253.3274,
+          "q": 1.93953,
+          "gain": 4.7617,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12N",
+      "from": "Twin",
+      "source": "Jensen C12N minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.95,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 1260.5934,
+          "q": 2.30529,
+          "gain": 1.50034,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 728.518,
+          "q": 1.357,
+          "gain": -6.18214,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 98.9359,
+          "q": 2.01515,
+          "gain": -3.11404,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2551.276,
+          "q": 1.98338,
+          "gain": -1.91424,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 158.4485,
+          "q": 2.35033,
+          "gain": 3.47711,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1486.0405,
+          "q": 0.35918,
+          "gain": 5.31498,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15026.6677,
+          "q": 1.57807,
+          "gain": 9.94846,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen N12K",
+      "from": "Twin",
+      "source": "Jensen N12K minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.79,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 88.5851,
+          "q": 2.33839,
+          "gain": -1.30754,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 102.2233,
+          "q": 3.98099,
+          "gain": -1.40418,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 164.8406,
+          "q": 2.41779,
+          "gain": 2.76098,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 164.8406,
+          "q": 2.41779,
+          "gain": 2.76098,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 48.9939,
+          "q": 0.86418,
+          "gain": -1.34043,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 724.8556,
+          "q": 1.97288,
+          "gain": -3.41976,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 89.362,
+          "q": 2.39603,
+          "gain": -1.31136,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13075.6146,
+          "q": 0.10153,
+          "gain": 1.41469,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 48.9939,
+          "q": 0.86418,
+          "gain": -1.34044,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4845.73,
+          "q": 0.99952,
+          "gain": -5.48859,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6830.0504,
+          "q": 2.24769,
+          "gain": -5.96272,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14149.9192,
+          "q": 2.3428,
+          "gain": 7.86478,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion V-Type",
+      "from": "Twin, SV20",
+      "source": "Celestion V-Type minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 4.36,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 41.6573,
+          "q": 0.3217,
+          "gain": -1.12066,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 631.2575,
+          "q": 0.33512,
+          "gain": -1.52434,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 52.4713,
+          "q": 0.28833,
+          "gain": -1.21764,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7026.2384,
+          "q": 2.11126,
+          "gain": -5.66112,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1112.6905,
+          "q": 0.56796,
+          "gain": -2.26238,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.4178,
+          "gain": -0.97088,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 622.3524,
+          "q": 0.32964,
+          "gain": -1.82738,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14554.693,
+          "q": 1.78005,
+          "gain": 7.53234,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion A-Type",
+      "from": "DeVille, Blues Jr",
+      "source": "Celestion A-Type minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 0.45,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 54.3984,
+          "q": 0.40785,
+          "gain": 0.37498,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 88.9313,
+          "q": 1.2561,
+          "gain": -1.42253,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.52846,
+          "gain": 0.27772,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15386.2414,
+          "q": 3.14047,
+          "gain": 7.21819,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.51163,
+          "gain": 0.13875,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 922.2154,
+          "q": 1.48639,
+          "gain": -2.73631,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1412.6735,
+          "q": 3.65072,
+          "gain": 2.29864,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14647.5928,
+          "q": 0.28979,
+          "gain": 1.41149,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.52214,
+          "gain": 0.23078,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6216.2445,
+          "q": 2.03352,
+          "gain": -9.69136,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 11739.3559,
+          "q": 2.85293,
+          "gain": 4.60619,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Vintage 30",
+      "from": "Trem-O-Verb",
+      "source": "Vintage 30 minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.02,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 88.6666,
+          "q": 1.16008,
+          "gain": -0.97426,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 93.4667,
+          "q": 1.40382,
+          "gain": -1.12501,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 220.4897,
+          "q": 0.84693,
+          "gain": 0.35047,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 224.2485,
+          "q": 0.82187,
+          "gain": 0.32475,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 0.23811,
+          "gain": 2.89822,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 51.0571,
+          "q": 0.5127,
+          "gain": -0.82348,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6832.1539,
+          "q": 2.14313,
+          "gain": -7.50443,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1388.1077,
+          "q": 3.07824,
+          "gain": 2.21888,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1400.9924,
+          "q": 0.76136,
+          "gain": -2.19331,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14406.1615,
+          "q": 2.30804,
+          "gain": 6.39341,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12M-70",
+      "from": "TriAxis",
+      "source": "G12M-70 minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 0.9,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 52.2481,
+          "q": 1.54372,
+          "gain": -3.43897,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14909.4748,
+          "q": 3.8443,
+          "gain": 9.247,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 263.5969,
+          "q": 4,
+          "gain": -1.166,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 696.0325,
+          "q": 1.50342,
+          "gain": -2.55971,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2873.7608,
+          "q": 2.85861,
+          "gain": 1.96014,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1769.4041,
+          "q": 1.89628,
+          "gain": 3.15385,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 11202.0043,
+          "q": 3.82519,
+          "gain": 5.24607,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12T-75",
+      "from": "TriAxis, JCM800/900",
+      "source": "G12T-75 minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -1.13,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 77.9808,
+          "q": 3.11749,
+          "gain": -2.21615,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 249.9289,
+          "q": 0.17058,
+          "gain": 2.11386,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 1.8322,
+          "gain": -2.07671,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1392.9948,
+          "q": 0.81615,
+          "gain": -2.23906,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 96.4848,
+          "q": 4,
+          "gain": -1.72087,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3543.7783,
+          "q": 1.22588,
+          "gain": 5.58848,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14504.4062,
+          "q": 1.70256,
+          "gain": 11.29489,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fender Special Design",
+      "from": "Deluxe 85",
+      "source": "Fender Special Design minus Alnico Blue + horns, from published responses, with Eminence's Legend 1258 standing in for Fender's, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 4.84,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 41.4751,
+          "q": 0.92318,
+          "gain": -5.2726,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 225.1119,
+          "q": 0.48402,
+          "gain": -2.51367,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 645.1335,
+          "q": 1.35778,
+          "gain": -4.1694,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6943.2552,
+          "q": 1.44247,
+          "gain": -5.83992,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 275.8024,
+          "q": 1.14513,
+          "gain": -2.25415,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1385.3359,
+          "q": 0.52035,
+          "gain": 0.22773,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2866.0337,
+          "q": 1.62775,
+          "gain": 3.42301,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4679.5927,
+          "q": 1.5281,
+          "gain": -7.13742,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14904.6422,
+          "q": 1.0499,
+          "gain": 8.85524,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Roland Heavy-Duty",
+      "from": "JC-40",
+      "source": "Roland Heavy-Duty minus Alnico Blue + horns, from an estimate from the JC-40's presets, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -2.29,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 88.2138,
+          "q": 1.40481,
+          "gain": -3.20417,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 135.4326,
+          "q": 0.94837,
+          "gain": 4.79043,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 740.1707,
+          "q": 1.36546,
+          "gain": -3.99771,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2041.3636,
+          "q": 2.18445,
+          "gain": -4.04727,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4221.6809,
+          "q": 1.59742,
+          "gain": 6.51728,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1723.6388,
+          "q": 0.71886,
+          "gain": 7.06434,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14701.0731,
+          "q": 1.75391,
+          "gain": 10.9157,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Ampeg SVT 8x10",
+      "from": "GK 800RB",
+      "source": "Ampeg SVT 8x10 minus Alnico Blue + horns, from published responses, with Eminence's Legend B810 standing in for Ampeg's, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 7.52,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 89.854,
+          "q": 2.66215,
+          "gain": 2.6834,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 43.0021,
+          "q": 1.02034,
+          "gain": -7.68183,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 146.4764,
+          "q": 1.9351,
+          "gain": -2.75742,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 802.9162,
+          "q": 2.01228,
+          "gain": -3.80164,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 235.1113,
+          "q": 1.11114,
+          "gain": -4.02983,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 582.869,
+          "q": 1.83995,
+          "gain": -4.9059,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1207.9583,
+          "q": 0.22907,
+          "gain": -5.05117,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3715.4305,
+          "q": 0.86117,
+          "gain": -6.74713,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 8188.0651,
+          "q": 2.27248,
+          "gain": -7.07105,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6410.9348,
+          "q": 2.01764,
+          "gain": -8.27363,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2112.9037,
+          "q": 1.91114,
+          "gain": -5.88752,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 0.33417,
+          "gain": 11.35356,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": -7.33,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 57.9009,
+          "q": 0.59442,
+          "gain": 6.32108,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 60.7306,
+          "q": 0.17316,
+          "gain": 3.02028,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 627.7234,
+          "q": 0.1899,
+          "gain": 0.72785,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.4773,
+          "gain": 1.93607,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3505.556,
+          "q": 1.58069,
+          "gain": 2.58901,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7470.0332,
+          "q": 1.69203,
+          "gain": -6.25656,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15147.0423,
+          "q": 1.11745,
+          "gain": 11.60193,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus Alnico Blue + horns, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 5.56,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 100.7302,
+          "q": 1.56877,
+          "gain": -8.72331,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0998,
+          "q": 0.53424,
+          "gain": -9.99309,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 446.4964,
+          "q": 0.26848,
+          "gain": 5.91946,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 824.3373,
+          "q": 1.1647,
+          "gain": -7.85762,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 350.5896,
+          "q": 0.66418,
+          "gain": -6.54098,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 163.6016,
+          "q": 2.12055,
+          "gain": 6.64244,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2419.2514,
+          "q": 1.71201,
+          "gain": -5.34919,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1703.5215,
+          "q": 0.21871,
+          "gain": -4.58165,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 1.01695,
+          "gain": 4.05289,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 0.7364,
+          "gain": 2.7098,
+          "slope": 12
+        }
+      ]
+    }
+  ],
+  "cabinet": {
+    "builtWith": "closed",
+    "source": "An open back minus a closed 4x12, calculated (Tools/derive_cabinet.py)",
+    "outputGainDb": 2.36,
+    "bands": [
+      {
+        "type": "bell",
+        "freq": 73.6179,
+        "q": 1.20772,
+        "gain": 22.04794,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 113.4709,
+        "q": 2.16814,
+        "gain": -17.25372,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 40.0,
+        "q": 0.62695,
+        "gain": 0.29658,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 114.9013,
+        "q": 0.59272,
+        "gain": -3.76677,
+        "slope": 12
+      }
+    ]
+  },
+  "voices": {
+    "refined": {
+      "source": "RE20 Deluxe Vib.ffp + the differences between Vox's AC100/2 and its closed 4x12 with estimated Midax horns (Input) with Alnico Blue + horns speakers and Fender's AB763 Deluxe Reverb (Tools/derive_ac100.py)",
+      "outputGainDb": -1.02,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 97.4811,
+          "q": 1.0,
+          "slope": 18
+        },
+        {
+          "type": "highCut",
+          "freq": 6000.0,
+          "q": 1.0,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 309.4724,
+          "q": 0.1624,
+          "gain": 4.07284,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 94.3786,
+          "q": 0.94635,
+          "gain": -4.00469,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4640.2677,
+          "q": 1.07134,
+          "gain": -7.70804,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1402.2561,
+          "q": 2.81683,
+          "gain": -12.3929,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3631.0155,
+          "q": 0.35758,
+          "gain": 2.86311,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 112.1107,
+          "q": 3.23512,
+          "gain": 14.50587,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 555.0273,
+          "q": 4,
+          "gain": 1.28362,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 245.3428,
+          "q": 0.35586,
+          "gain": -3.53908,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 350.7673,
+          "q": 0.34746,
+          "gain": -1.71685,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13648.1491,
+          "q": 1.45625,
+          "gain": -4.61293,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3375.7336,
+          "q": 0.13392,
+          "gain": -2.62144,
+          "slope": 12
+        }
+      ],
+      "note": "Not a recording of this amp: a recording of a Deluxe Reverb, changed by the circuit and speaker differences. The treble roll-off is all in the high cut, so the High Cut knob can open it."
+    },
+    "ac30": {
+      "source": "Vox Bright Center 3.ffp + the differences between Vox's AC100/2 and its closed 4x12 with estimated Midax horns and the AC30 (Tools/compare_ac100.py)",
+      "outputGainDb": 2.03,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 97.4811,
+          "q": 1.0,
+          "slope": 18
+        },
+        {
+          "type": "highCut",
+          "freq": 6000.0,
+          "q": 1.0,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 76.1648,
+          "q": 0.89122,
+          "gain": -14.12617,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 43.6513,
+          "q": 0.75074,
+          "gain": -22.47506,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 116.2608,
+          "q": 4,
+          "gain": 13.67643,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 546.7997,
+          "q": 0.23962,
+          "gain": 8.94553,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 477.2216,
+          "q": 0.26237,
+          "gain": 11.96317,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 712.7388,
+          "q": 1.26806,
+          "gain": -13.81811,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 478.3187,
+          "q": 1.62137,
+          "gain": -11.16294,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 330.7151,
+          "q": 2.3508,
+          "gain": -6.99918,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1557.2044,
+          "q": 1.94035,
+          "gain": -9.34323,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4785.5203,
+          "q": 1.92285,
+          "gain": -11.73004,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1062.8517,
+          "q": 1.25669,
+          "gain": -14.62655,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3208.4252,
+          "q": 2.80581,
+          "gain": -11.39734,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10094.1047,
+          "q": 3.01691,
+          "gain": -6.3343,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15976.2407,
+          "q": 1.41541,
+          "gain": -3.76851,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15111.1489,
+          "q": 1.63413,
+          "gain": -8.6495,
+          "slope": 12
+        }
+      ],
+      "note": "Not a recording of this amp: a recording of an AC30, changed by the circuit and speaker differences."
+    }
+  }
+}

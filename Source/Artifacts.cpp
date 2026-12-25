@@ -83,7 +83,7 @@ void ArtifactsStage::setTarget (double newAmount, double sensitivityDb) noexcept
     sensitivityTarget = sensitivityDb;
 }
 
-void ArtifactsStage::process (float* const* audio, int numChannels, int numSamples) noexcept
+void ArtifactsStage::process (float* const* audio, int numChannels, int numSamples, const float* const* key) noexcept
 {
     numChannels = juce::jmin (numChannels, (int) channels.size());
     if (numChannels == 0)
@@ -102,13 +102,13 @@ void ArtifactsStage::process (float* const* audio, int numChannels, int numSampl
         for (int c = 0; c < numChannels; ++c)
         {
             auto& ch = channels[(size_t) c];
-            const double x = audio[c][i];
+            const double x = key != nullptr ? key[c][i] : audio[c][i];
             double re = x, im = x;
             for (auto& a : ch.real)      re = a.process (re);
             for (auto& a : ch.imaginary) im = a.process (im);
             ch.lowReal += lowCoeff * (re - ch.lowReal);
             ch.lowImaginary += lowCoeff * (im - ch.lowImaginary);
-            ch.lowAudio += lowCoeff * (x - ch.lowAudio);
+            ch.lowAudio += lowCoeff * (audio[c][i] - ch.lowAudio);
             power += re * re + im * im;
             instant += x * x;
             lowPower += ch.lowReal * ch.lowReal + ch.lowImaginary * ch.lowImaginary;

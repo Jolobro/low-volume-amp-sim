@@ -30,11 +30,16 @@ std::vector<Biquad> designEqCurve (const AmpModel& amp, const AmpSettings& s, do
     const auto voice = withoutCuts (amp.voiceOf (s.channel));
     add (designVoice (withoutRollOff (voice), fs));
     add (designVoice (rollOffOf (voice, rollOffAmount (s.highCutHz, s.highCutSlope, hc != nullptr ? hc->freqHz : highCutMaxHz)), fs));
-    const auto& speaker = amp.speakers[(size_t) s.speaker].change;
-    add (designVoice (speaker, fs));
-    Biquad speakerLevel;
-    speakerLevel.b0 = juce::Decibels::decibelsToGain (speaker.outputGainDb);
-    add ({ speakerLevel });
+    auto addChange = [&] (const Voice& change)
+    {
+        add (designVoice (change, fs));
+        Biquad level;
+        level.b0 = juce::Decibels::decibelsToGain (change.outputGainDb);
+        add ({ level });
+    };
+    addChange (amp.speakers[(size_t) s.speaker].change);
+    if (amp.cabinet.hasChoice && s.closedBack != amp.cabinet.builtClosed)
+        addChange (amp.cabinet.change);
 
     add (designCut (BandType::lowCut, s.lowCutHz, s.lowCutSlope, lc != nullptr ? lc->q : 1.0, fs));
     add (designCut (BandType::highCut, s.highCutHz, s.highCutSlope, hc != nullptr ? hc->q : 1.0, fs));
@@ -45,6 +50,7 @@ AmpSettings defaultSettings (const AmpModel& amp)
 {
     AmpSettings s;
     s.tone = amp.toneReference;
+    s.closedBack = amp.cabinet.builtClosed;
     if (const auto* c = findCut (amp.mainVoice(), BandType::lowCut))  { s.lowCutHz = c->freqHz;  s.lowCutSlope = c->slopeDbPerOct; }
     if (const auto* c = findCut (amp.mainVoice(), BandType::highCut)) { s.highCutHz = c->freqHz; s.highCutSlope = c->slopeDbPerOct; }
     return s;
@@ -169,6 +175,9 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
     bright.prepare (fs, numChannels, brightSection (amp.toneCircuit), brightSwitch && s.bright);
     contourSwitch = hasContourSwitch (amp.toneCircuit);
     contour.prepare (fs, numChannels, contourSection (amp.toneCircuit), contourSwitch && s.contour);
+    drivenBright = bright;
+    drivenContour = contour;
+    drive.prepare (amp.drive, fs, numChannels, s.drive, s.sensitivityDb, (size_t) s.channel);
     artifacts.prepare (fs, numChannels, amp.artifacts, s.artifacts, s.sensitivityDb);
 
     const auto* lc = findCut (amp.mainVoice(), BandType::lowCut);
@@ -185,6 +194,13 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
     for (const auto& speaker : amp.speakers)
         curves.push_back (speaker.change);
     speakers.prepare (curves, fs, numChannels, (size_t) s.speaker);
+
+    cabinetChoice = amp.cabinet.hasChoice;
+    builtClosed = amp.cabinet.builtClosed;
+    curves.assign (1, {}); // the one the voices were made with changes nothing
+    if (cabinetChoice)
+        curves.push_back (amp.cabinet.change);
+    cabinets.prepare (curves, fs, numChannels, cabinetCurve (s));
 
     volumeCoeff = 1.0 - std::exp (-1.0 / (0.01 * fs));
     volume = volumeA = s.volume;
@@ -207,11 +223,61 @@ void AmpEngine::restart (const AmpSettings& s)
     tone.jumpTo (s.tone);
     bright.jumpTo (brightSwitch && s.bright);
     contour.jumpTo (contourSwitch && s.contour);
+    drivenBright.jumpTo (brightSwitch && s.bright);
+    drivenContour.jumpTo (contourSwitch && s.contour);
+    drive.jumpTo (s.drive, s.sensitivityDb, (size_t) s.channel);
     artifacts.jumpTo (s.artifacts, s.sensitivityDb);
     voices.restart (inputs[(size_t) s.channel].voice, rollOffAmount (s.highCutHz, s.highCutSlope, recordedHighCutHz));
     speakers.restart ((size_t) s.speaker);
+    cabinets.restart (cabinetCurve (s));
     volume = volumeA = s.volume;
     prepareCuts (s);
+}
+
+// The clean amp keeps running beside the driven one: Artifacts judges the playing by it, and it's there to fade to.
+void AmpEngine::processDriven (float* const* channels, int numChannels, int numSamples, const AmpSettings& s) noexcept
+{
+    std::array<std::array<float, DriveStage::maxBlock>, 2> buffer;
+    std::array<float*, 2> driven { buffer[0].data(), buffer[1].data() }, clean {};
+    for (int start = 0; start < numSamples;)
+    {
+        const int n = drive.advance (numSamples - start);
+        for (int ch = 0; ch < 2; ++ch) // Drive works on every channel it was prepared for, so give it silence in any that's missing
+        {
+            if (ch < numChannels)
+            {
+                clean[(size_t) ch] = channels[ch] + start;
+                std::copy_n (clean[(size_t) ch], n, driven[(size_t) ch]);
+            }
+            else
+                std::fill_n (driven[(size_t) ch], n, 0.0f);
+        }
+
+        drive.beforeTone (driven.data(), n);
+        tone.process (clean.data(), numChannels, n, driven.data());
+        bright.process (clean.data(), numChannels, n, brightSwitch && s.bright);
+        contour.process (clean.data(), numChannels, n, contourSwitch && s.contour);
+        drivenBright.process (driven.data(), numChannels, n, brightSwitch && s.bright);
+        drivenContour.process (driven.data(), numChannels, n, contourSwitch && s.contour);
+        if (drive.isToneChangeOnly())
+            tone.undo (driven.data(), numChannels, n);
+        drive.afterTone (driven.data(), n);
+        if (! drive.isToneChangeOnly())
+            tone.undo (driven.data(), numChannels, n);
+
+        for (int i = 0; i < n; ++i)
+        {
+            const auto mix = (float) drive.nextMix();
+            for (size_t ch = 0; ch < (size_t) numChannels; ++ch)
+            {
+                const float dry = clean[ch][i];
+                clean[ch][i] = dry + mix * (driven[ch][i] - dry);
+                driven[ch][i] = dry;
+            }
+        }
+        artifacts.process (clean.data(), numChannels, n, driven.data());
+        start += n;
+    }
 }
 
 void AmpEngine::process (float* const* channels, int numChannels, int numSamples, const AmpSettings& s) noexcept
@@ -223,16 +289,30 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
     vibrato.process (channels, numChannels, numSamples);
 
     tone.setTarget (s.tone);
-    tone.process (channels, numChannels, numSamples);
-    bright.process (channels, numChannels, numSamples, brightSwitch && s.bright);
-    contour.process (channels, numChannels, numSamples, contourSwitch && s.contour);
-
     artifacts.setTarget (s.artifacts, s.sensitivityDb);
-    artifacts.process (channels, numChannels, numSamples);
+    bool started = false;
+    if (drive.update (s.drive, s.sensitivityDb, (size_t) s.channel, started))
+    {
+        if (started)
+        {
+            tone.restartDriven();
+            drivenBright.jumpTo (brightSwitch && s.bright);
+            drivenContour.jumpTo (contourSwitch && s.contour);
+        }
+        processDriven (channels, numChannels, numSamples, s);
+    }
+    else
+    {
+        tone.process (channels, numChannels, numSamples);
+        bright.process (channels, numChannels, numSamples, brightSwitch && s.bright);
+        contour.process (channels, numChannels, numSamples, contourSwitch && s.contour);
+        artifacts.process (channels, numChannels, numSamples);
+    }
 
     voices.setRollOff (rollOffAmount (s.highCutHz, s.highCutSlope, recordedHighCutHz));
     voices.select (input.voice);
     speakers.select ((size_t) s.speaker);
+    cabinets.select (cabinetCurve (s));
     for (int i = 0; i < numSamples; ++i)
     {
         std::array<double, 2> frame {};
@@ -240,6 +320,7 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
             frame[(size_t) ch] = channels[ch][i];
         voices.processFrame (frame, numChannels);
         speakers.processFrame (frame, numChannels);
+        cabinets.processFrame (frame, numChannels);
         for (int ch = 0; ch < numChannels; ++ch)
             channels[ch][i] = (float) frame[(size_t) ch];
     }

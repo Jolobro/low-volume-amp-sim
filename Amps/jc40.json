@@ -20,6 +20,62 @@
     "softenDb": 0.8,
     "note": "dB with the knob at 10. Solid state with plenty of power in hand: the stiffest of all the amps."
   },
+  "drive": {
+    "note": "The JC-120's kind of Distortion: a transistor on about 7 V, which runs out at once and unevenly. Buzzy, as the real one is known for. An estimate. See Tools/derive_drive.py.",
+    "power": {
+      "type": "rails",
+      "gain": 3,
+      "top": 18,
+      "sharpness": 12
+    },
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "rails",
+            "gain": 20,
+            "top": 10,
+            "sharpness": 12
+          },
+          {
+            "type": "tone"
+          },
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 0,
+            "taper": 0.15
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 80000,
+            "poleHz": 12000
+          },
+          {
+            "type": "jfet",
+            "supply": 7,
+            "drain": 10,
+            "idle": 5,
+            "idss": 4,
+            "pinch": 0.5
+          }
+        ],
+        "levelDb": [
+          0.0,
+          0.0,
+          0.0,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.2,
+          0.7,
+          1.7,
+          3.2
+        ]
+      }
+    ]
+  },
   "speakers": [
     {
       "name": "Roland Heavy-Duty",
@@ -84,7 +140,7 @@
     },
     {
       "name": "Alnico Blue",
-      "from": "AC30",
+      "from": "AC30, AC50",
       "source": "Alnico Blue minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
       "outputGainDb": 2.17,
       "bands": [
@@ -368,7 +424,7 @@
     },
     {
       "name": "Celestion V-Type",
-      "from": "Twin",
+      "from": "Twin, SV20",
       "source": "Celestion V-Type minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
       "outputGainDb": 3.78,
       "bands": [
@@ -425,7 +481,7 @@
     },
     {
       "name": "Celestion A-Type",
-      "from": "DeVille",
+      "from": "DeVille, Blues Jr",
       "source": "Celestion A-Type minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
       "outputGainDb": 4.0,
       "bands": [
@@ -617,7 +673,7 @@
     },
     {
       "name": "G12T-75",
-      "from": "TriAxis",
+      "from": "TriAxis, JCM800/900",
       "source": "G12T-75 minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
       "outputGainDb": 3.81,
       "bands": [
@@ -859,6 +915,184 @@
           "freq": 178.0974,
           "q": 0.10153,
           "gain": -1.23756,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": -2.74,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 64.9329,
+          "q": 0.25326,
+          "gain": 3.10598,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 69.4234,
+          "q": 0.26903,
+          "gain": 2.63944,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 551.6107,
+          "q": 1.59135,
+          "gain": 3.26919,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 152.2543,
+          "q": 1.38148,
+          "gain": -4.84816,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13775.4458,
+          "q": 2.01424,
+          "gain": 2.29988,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5342.2924,
+          "q": 1.32458,
+          "gain": -6.0616,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 72.4928,
+          "q": 0.27762,
+          "gain": 2.46082,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus Roland Heavy-Duty, from an estimate from the JC-40's presets (Tools/derive_all_speakers.py)",
+      "outputGainDb": 4.9,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 64.5299,
+          "q": 2.74859,
+          "gain": -3.17783,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 1.99178,
+          "gain": -1.77272,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 50.6252,
+          "q": 2.5459,
+          "gain": -3.08054,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7772.8196,
+          "q": 1.69061,
+          "gain": 5.29984,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 977.9183,
+          "q": 1.41495,
+          "gain": -4.60769,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 279.7049,
+          "q": 0.79897,
+          "gain": -4.57312,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3643.2881,
+          "q": 0.9404,
+          "gain": -8.92748,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 2.94656,
+          "gain": -4.4397,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100",
+      "source": "Alnico Blue + horns minus Roland Heavy-Duty, from an estimate from the JC-40's presets, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 0.0,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 75.5252,
+          "q": 0.62598,
+          "gain": 3.49114,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 149.0744,
+          "q": 1.55771,
+          "gain": -3.19366,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2144.6113,
+          "q": 1.78515,
+          "gain": 2.388,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 683.3327,
+          "q": 1.22968,
+          "gain": 3.53017,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3791.3343,
+          "q": 1.21382,
+          "gain": -5.28295,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1352.1153,
+          "q": 1.76613,
+          "gain": -3.22782,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 8006.9234,
+          "q": 1.45402,
+          "gain": 7.53403,
           "slope": 12
         }
       ]

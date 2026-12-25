@@ -78,6 +78,8 @@ public:
         switch1, switch2,
         artifacts, volume, lowCutFreq, lowCutSlope, highCutFreq, highCutSlope,
         channel, speaker, vibratoMode, vibratoSpeed, vibratoDepth,
+        cabinet,
+        drive,
         numSlots
     };
     static const char* slotId (size_t slot) noexcept; // parameter ID
@@ -100,6 +102,7 @@ public:
     // Slope menu: index -> dB/oct (0 = off).
     static constexpr std::array<int, 8> slopeChoices { 0, 6, 12, 18, 24, 30, 36, 48 };
     static juce::StringArray slopeNames();
+    static juce::StringArray cabinetNames() { return { "Open back", "Closed 4x12" }; }
     static juce::StringArray vibratoModeNames() { return { "Vibrato", "Tremolo", "Off", "Vib + Trem" }; } // as in VibratoMode
 
 private:

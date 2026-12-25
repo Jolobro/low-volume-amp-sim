@@ -61,6 +61,7 @@ private:
         std::vector<InputJack*> jacks; // in channel order
         std::unique_ptr<juce::ParameterAttachment> channelAttachment;
         std::unique_ptr<APVTS::ButtonAttachment> brightAttachment, contourAttachment; // null without the switch
+        std::unique_ptr<juce::ComboBox> cabinetMenu; // likewise, but only with the grille showing
         std::unique_ptr<SpeakerMenu> speakerMenu; // null without a choice. It's on the grille, so the editor shows it.
     };
 

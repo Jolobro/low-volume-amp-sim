@@ -21,6 +21,125 @@
     "softenDb": 2.5,
     "note": "dB with the knob at 10. Six output tubes a side, a solid state rectifier and very large supply capacitors: the stiffest of the tube amps. An estimate, to be tuned by ear."
   },
+  "drive": {
+    "note": "Rhythm Green's Gain turned up, with the Master behind it: three preamp tubes. The Strategy 500 has so much power that it only just joins in. See Tools/derive_drive.py.",
+    "power": {
+      "type": "pushPull",
+      "tube": "6L6GC",
+      "pairs": 3,
+      "supply": 500,
+      "screen": 495,
+      "bias": 54,
+      "load": 1.4,
+      "speaker": 8,
+      "feedback": 0.044,
+      "source": 50,
+      "inverter": {
+        "type": "longTail",
+        "tube": "12AX7",
+        "plate": 90,
+        "load": 100,
+        "milliamps": 3.0,
+        "idle": 220
+      },
+      "loaded": {
+        "supply": 480,
+        "screen": 472,
+        "bias": 55
+      },
+      "attackMs": 10,
+      "releaseMs": 60
+    },
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "triode",
+            "tube": "12AX7",
+            "supply": 360,
+            "plate": 150,
+            "cathode": 1.5,
+            "source": 34
+          },
+          {
+            "type": "tone"
+          },
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 70,
+            "taper": 0.1,
+            "brightPf": 120
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 90000,
+            "poleHz": 25359.3
+          },
+          {
+            "type": "triode",
+            "tube": "12AX7",
+            "supply": 360,
+            "plate": 100,
+            "cathode": 1.5,
+            "source": 60,
+            "couplingNf": 47,
+            "leak": 1000
+          },
+          {
+            "type": "gain",
+            "amount": 0.171
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 60862.3,
+            "poleHz": 7607.8
+          },
+          {
+            "type": "triode",
+            "tube": "12AX7",
+            "supply": 360,
+            "plate": 100,
+            "cathode": 1.5,
+            "load": 240,
+            "source": 200,
+            "couplingNf": 47,
+            "leak": 680
+          },
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 0,
+            "taper": 0.5,
+            "from": 4,
+            "to": 8
+          },
+          {
+            "type": "gain",
+            "amount": 0.12
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 90000,
+            "poleHz": 25000
+          }
+        ],
+        "levelDb": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          1.7,
+          4.0,
+          7.0,
+          10.3
+        ]
+      }
+    ]
+  },
   "speakers": [
     {
       "name": "G12M-70",
@@ -28,7 +147,7 @@
     },
     {
       "name": "G12T-75",
-      "from": "TriAxis",
+      "from": "TriAxis, JCM800/900",
       "source": "G12T-75 minus G12M-70, from Celestion's published responses (Tools/derive_triaxis.py)",
       "outputGainDb": 0.98,
       "bands": [
@@ -269,7 +388,7 @@
     },
     {
       "name": "Alnico Blue",
-      "from": "AC30",
+      "from": "AC30, AC50",
       "source": "Alnico Blue minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
       "outputGainDb": 0.25,
       "bands": [
@@ -595,7 +714,7 @@
     },
     {
       "name": "Celestion V-Type",
-      "from": "Twin",
+      "from": "Twin, SV20",
       "source": "Celestion V-Type minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
       "outputGainDb": 5.92,
       "bands": [
@@ -680,7 +799,7 @@
     },
     {
       "name": "Celestion A-Type",
-      "from": "DeVille",
+      "from": "DeVille, Blues Jr",
       "source": "Celestion A-Type minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
       "outputGainDb": -0.52,
       "bands": [
@@ -933,8 +1052,277 @@
           "slope": 12
         }
       ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": -3.43,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 1.96901,
+          "gain": 9.03923,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 78.0331,
+          "q": 0.194,
+          "gain": 1.65942,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 69.4957,
+          "q": 3.07369,
+          "gain": 4.16068,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 577.816,
+          "q": 2.65472,
+          "gain": 2.71423,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1367.379,
+          "q": 0.22653,
+          "gain": 1.91301,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 223.153,
+          "q": 0.97312,
+          "gain": 6.86049,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 52.4751,
+          "q": 2.03252,
+          "gain": 2.86499,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 8272.369,
+          "q": 2.63518,
+          "gain": -6.17681,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 314.8446,
+          "q": 0.18205,
+          "gain": -3.65876,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2071.7728,
+          "q": 2.11838,
+          "gain": -6.78381,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4363.8625,
+          "q": 4,
+          "gain": -2.19911,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2629.6049,
+          "q": 0.44863,
+          "gain": 4.03297,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus G12M-70, from published responses (Tools/derive_all_speakers.py)",
+      "outputGainDb": 5.25,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 87.3,
+          "q": 3.74806,
+          "gain": -3.67512,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 50.2379,
+          "q": 1.23419,
+          "gain": -9.6622,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13110.5389,
+          "q": 0.59265,
+          "gain": -1.56693,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 791.9694,
+          "q": 3.32163,
+          "gain": -3.84869,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 429.9634,
+          "q": 1.06988,
+          "gain": -5.78999,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1124.3989,
+          "q": 4,
+          "gain": -4.76547,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4551.0677,
+          "q": 4,
+          "gain": -5.4466,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2262.7122,
+          "q": 2.50593,
+          "gain": -11.99979,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 133.3069,
+          "q": 3.46776,
+          "gain": 3.24339,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6089.3092,
+          "q": 1.96872,
+          "gain": 9.22037,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15234.9447,
+          "q": 0.40224,
+          "gain": -2.34196,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100",
+      "source": "Alnico Blue + horns minus G12M-70, from published responses, with the AC100's horns estimated (Tools/derive_all_speakers.py)",
+      "outputGainDb": 2.44,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 55.6226,
+          "q": 1.0949,
+          "gain": 6.21864,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 14939.6327,
+          "q": 1.1068,
+          "gain": -6.5643,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1812.7754,
+          "q": 0.90043,
+          "gain": -3.92998,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 549.2216,
+          "q": 0.66702,
+          "gain": 4.76128,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 219.2639,
+          "q": 1.34971,
+          "gain": 5.42827,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 331.7482,
+          "q": 0.23636,
+          "gain": -10.51318,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6731.0024,
+          "q": 1.4539,
+          "gain": 6.24817,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 808.8279,
+          "q": 0.88324,
+          "gain": 5.24489,
+          "slope": 12
+        }
+      ]
     }
   ],
+  "cabinet": {
+    "builtWith": "open",
+    "source": "A closed 4x12 minus an open back, calculated (Tools/derive_cabinet.py)",
+    "outputGainDb": 0.27,
+    "bands": [
+      {
+        "type": "bell",
+        "freq": 82.0825,
+        "q": 0.6964,
+        "gain": -12.44302,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 5151.6752,
+        "q": 0.24601,
+        "gain": -0.37083,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 126.9989,
+        "q": 1.08945,
+        "gain": 11.65814,
+        "slope": 12
+      }
+    ]
+  },
   "voices": {
     "refined": {
       "source": "RE20 Deluxe Vib.ffp + the differences between Mesa's TriAxis (Rhythm Green) and Strategy with Celestion G12M-70s and Fender's AB763 Deluxe Reverb (Tools/derive_triaxis.py)",

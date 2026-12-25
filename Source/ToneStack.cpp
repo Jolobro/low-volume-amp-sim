@@ -101,6 +101,62 @@ constexpr double marshallBassPot = 1.0, marshallMiddlePot = 0.022;
 // ground. The gain is worked out in Tools/derive_bluesbreaker.py.
 constexpr double marshallPresencePot = 0.0047, marshallFeedbackResistor = 0.027, marshallOpenGain = 18.0;
 
+// ---- Noel Gallagher's amps. Tools/derive_gallagher.py lists the drawings and works out the gains. ----
+
+// Hiwatt Custom 50: Hiwatt's own drawing (1979). Two triodes drive a network of its own, solved in solveHiwatt.
+// Treble and Middle are linear pots, Bass log. Presence turns down two things at once: how much
+// treble V3 loses to ground, and how much the feedback takes away.
+constexpr double hiwattSource = 0.0449275362, hiwattLoad = 0.242;
+constexpr double hiwattPresencePot = 0.1, hiwattPresenceEnd = 0.0001, hiwattCutCap = 0.001, hiwattCutSource = 0.1 * 0.2135 / 0.3135;
+constexpr double hiwattFeedbackResistor = 0.010, hiwattFeedbackShunt = 0.0022, hiwattOpenGain = 25.0;
+
+// Marshall 1959 (59X-60-02 issue 7): the Bluesbreaker's network with other parts, and 220 pF from its output to
+// ground. Its Presence is the Bluesbreaker's too, with a 47k feedback resistor.
+constexpr StackParts superLeadParts { 470.0e-6, 0.033, 0.022, 0.022, 0.22, 0.0, 1.9, 0.000614 };
+constexpr double superLeadLoadCap = 220.0e-6, superLeadFeedbackResistor = 0.047, superLeadOpenGain = 27.0;
+
+// Marshall JCM900 (JMP52-02 issue 10): the 1959's network again. Its Presence is in the preamp: 470 ohms,
+// a 10k pot and 0.22 uF across the 2k2 at a cathode.
+constexpr StackParts jcm900Parts { 470.0e-6, 0.033, 0.022, 0.022, 0.22, 0.0, 0.94, 0.0001 };
+constexpr double jcm900Cathode = 0.0022, jcm900PresencePot = 0.010, jcm900PresenceResistor = 0.00047, jcm900PresenceCap = 0.22, jcm900Plate = 0.075;
+
+// Marshall JCM800 2203 ("2203 STD", 1988): the 1959's network once more, into the 1M Master. Its Presence is the Mesa's circuit
+// with a 22k pot and a 100k feedback resistor. The gain is worked out in Tools/derive_jcm800.py from Marshall's data sheet.
+constexpr StackParts jcm800Parts { 470.0e-6, 0.033, 0.022, 0.022, 0.22, 0.0, 1.0, 0.000614 };
+constexpr double jcm800PresencePot = 0.022, jcm800FeedbackResistor = 0.1, jcm800OpenGain = 28.0;
+
+// Vox AC50 (OS/072): the AC30's Top Boost network. Treble is a linear pot here, and there is no Cut.
+constexpr StackParts ac50Parts { 47.0e-6, 0.1, 0.022, 0.022, 1.0, 0.000614, 0.47 + 0.67 / 1.67 };
+
+// Vox AC100 (OS/036, AC 100/2): the AC30's network again, with log pots, into the inverter's 1M grid leak.
+constexpr StackParts ac100Parts { 50.0e-6, 0.1, 0.022, 0.022, 1.0, 0.000614, 1.0 };
+
+// Fender Blues Junior (0057275000 rev. D): the Hot Rod's kind of network, straight from a plate. Bass is a "10A" pot.
+constexpr StackParts juniorParts { 250.0e-6, 0.1, 0.022, 0.022, 0.25, 0.0, 22.0, 0.1 * 0.2135 / 0.3135 };
+constexpr double juniorBassPot = 0.25, juniorMiddlePot = 0.025;
+
+// Orange OR120: the "Graphic MkII" drawing with the parts list. Baxandall's passive network with log pots, solved in
+// solveOrange, then the FAC, a switched coupling capacitor, and HF Drive, at the cathode where the feedback arrives.
+constexpr double orangeSource = 0.062 * 0.22 / 0.282;
+constexpr std::array<double, 5> facCaps { 0.0047, 0.0047, 0.0022, 0.001, 0.00033 }; // each position adds one in series
+constexpr double facCoupling = 0.068, facResistance = orangeSource + 0.1 + 0.22 * 0.1 / 0.32;
+constexpr double drivePot = 0.001, driveCap = 0.47, driveCathode = 0.0015 * 0.015 / 0.0165, drivePlate = 0.39, drivePlateCap = 0.001;
+constexpr double drivePower = 1.68, driveFeedback = 0.015;
+
+// ---- Dean DeLeo's amps. See Tools/derive_deleo.py. ----
+
+// Demeter TGP-3: its values aren't published. This is the tweed Bassman's network, which its clean channel is said to come
+// from, with the slope resistor and the middle of the range of treble capacitors that someone who traced a TGA-3 gives.
+// The VHT Classic's drawing wasn't found either, so its Presence is the Marshall 1959's.
+constexpr StackParts demeterParts { 250.0e-6, 0.033, 0.020, 0.020, 0.25, 0.0, 1.0, 0.000614 };
+constexpr double demeterBassPot = 1.0, demeterMiddlePot = 0.025;
+
+// Gretsch 6150: Valco's drawing. A 12AX7 with a 100k plate resistor and 0.01 uF into the 500k Volume, with 0.001 uF from
+// its top to its wiper: the lower it's set, the brighter.
+constexpr double valcoSource = 0.062 * 0.1 / 0.162, valcoCoupling = 0.01, valcoPot = 0.5, valcoBrightCap = 0.001;
+
+constexpr double dcZeroHz = 20.0;
+
 // Gallien-Krueger 800RB: active filters in series, from GK's published ranges and frequencies, because
 // no legible drawing was found. How they were turned into these is in Tools/derive_gk.py.
 constexpr double gkBassHz = 147.0, gkTrebleHz = 2176.0, gkBassDb = 12.0, gkTrebleDb = 16.0; // the middle of each shelf's slope, and where it levels off
@@ -287,19 +343,277 @@ ToneCircuit solveStackWithLoad (StackParts c, double t, double gBD, double gD, d
 
 // Presence: 'r' and presenceCap in series across feedbackShunt, in an output stage
 // whose gain without feedback is openGain.
-void setPresence (ToneCircuit& c, double r, double resistor, double openGain) noexcept
+void setPresence (ToneCircuit& c, double r, double resistor, double openGain, double shunt = feedbackShunt) noexcept
 {
-    const double both = resistor * (r + feedbackShunt) + feedbackShunt * r;
-    c.cutZero = presenceCap * both / (resistor + feedbackShunt);
-    c.cutPole = presenceCap * (both + openGain * feedbackShunt * r) / (resistor + feedbackShunt + openGain * feedbackShunt);
+    const double both = resistor * (r + shunt) + shunt * r;
+    c.cutZero = presenceCap * both / (resistor + shunt);
+    c.cutPole = presenceCap * (both + openGain * shunt * r) / (resistor + shunt + openGain * shunt);
 }
 
 // The Marshall's Presence, 0 to 1: the part of the pot above the wiper, then the part below it with the capacitor across it.
-void setMarshallPresence (ToneCircuit& c, double presence) noexcept
+void setMarshallPresence (ToneCircuit& c, double presence, double resistor = marshallFeedbackResistor, double openGain = marshallOpenGain) noexcept
 {
     const double lower = marshallPresencePot * presence, upper = marshallPresencePot - lower, tau = lower * presenceCap;
-    c.cutZero = tau * (upper + marshallFeedbackResistor) / (marshallPresencePot + marshallFeedbackResistor);
-    c.cutPole = tau * (upper * (1.0 + marshallOpenGain) + marshallFeedbackResistor) / (marshallPresencePot * (1.0 + marshallOpenGain) + marshallFeedbackResistor);
+    c.cutZero = tau * (upper + resistor) / (marshallPresencePot + resistor);
+    c.cutPole = tau * (upper * (1.0 + openGain) + resistor) / (marshallPresencePot * (1.0 + openGain) + resistor);
+}
+
+// Any network of resistors and capacitors, by its nodes. Node 0 is ground, and the input is a voltage at node 1.
+class Network
+{
+public:
+    explicit Network (int numNodes) noexcept : size (numNodes - 2) { jassert (size <= maxSize); }
+
+    void resistor (int a, int b, double megohms) noexcept { add (a, b, 1.0 / megohms, 0.0); }
+    void capacitor (int a, int b, double microfarads) noexcept { add (a, b, 0.0, microfarads); }
+
+    // The voltage at a node, from the determinants of the nodal equations.
+    void solve (int node, size_t order, ToneCircuit& out) const noexcept
+    {
+        auto swapped = y;
+        for (int row = 0; row < size; ++row)
+            swapped[(size_t) row][(size_t) (node - 2)] = input[(size_t) row];
+        out.networkOrder = order;
+        out.networkN = determinant (swapped);
+        out.networkD = determinant (y);
+        for (size_t i = order + 1; i < out.networkN.size(); ++i)
+            out.networkN[i] = out.networkD[i] = 0.0; // only rounding: there are 'order' capacitors
+        const double scale = 1.0 / out.networkD[0];
+        for (size_t i = 0; i <= order; ++i)
+        {
+            out.networkN[i] *= scale;
+            out.networkD[i] *= scale;
+        }
+    }
+
+private:
+    static constexpr int maxSize = 8;
+    struct Admittance { double g = 0, c = 0; }; // g + s c
+    using Matrix = std::array<std::array<Admittance, maxSize>, maxSize>;
+
+    void add (int a, int b, double g, double c) noexcept
+    {
+        for (auto [from, to] : { std::pair { a, b }, std::pair { b, a } })
+        {
+            if (from < 2)
+                continue;
+            auto& row = y[(size_t) (from - 2)];
+            row[(size_t) (from - 2)].g += g;
+            row[(size_t) (from - 2)].c += c;
+            auto& other = to >= 2 ? row[(size_t) (to - 2)] : input[(size_t) (from - 2)];
+            const double sign = to >= 2 ? -1.0 : to == 1 ? 1.0 : 0.0;
+            other.g += sign * g;
+            other.c += sign * c;
+        }
+    }
+
+    // Row by row over every set of columns used so far. Most entries are zero, so few are visited.
+    NetworkPoly determinant (const Matrix& m) const noexcept
+    {
+        std::array<NetworkPoly, 1 << maxSize> minors {};
+        minors[0][0] = 1.0;
+        const size_t all = ((size_t) 1 << size) - 1;
+        for (size_t used = 0; used < all; ++used)
+        {
+            const auto& minor = minors[used];
+            if (std::all_of (minor.begin(), minor.end(), [] (double v) { return juce::exactlyEqual (v, 0.0); }))
+                continue;
+            int row = 0;
+            for (size_t u = used; u != 0; u &= u - 1)
+                ++row;
+            int after = row; // used columns to the right of this one, which gives the sign
+            for (int col = 0; col < size; ++col)
+            {
+                if ((used >> col & 1) != 0)
+                {
+                    --after;
+                    continue;
+                }
+                const auto& e = m[(size_t) row][(size_t) col];
+                if (juce::exactlyEqual (e.g, 0.0) && juce::exactlyEqual (e.c, 0.0))
+                    continue;
+                const double sign = after % 2 == 0 ? 1.0 : -1.0;
+                auto& next = minors[used | (size_t) 1 << col];
+                for (size_t k = 0; k < next.size(); ++k)
+                    next[k] += sign * (e.g * minor[k] + (k > 0 ? e.c * minor[k - 1] : 0.0));
+            }
+        }
+        return minors[all];
+    }
+
+    int size;
+    Matrix y {};
+    std::array<Admittance, maxSize> input {};
+};
+
+// Moves a zero at DC up to dcZeroHz (see the header).
+void moveDcZero (ToneCircuit& c) noexcept
+{
+    const double w = radians (dcZeroHz);
+    for (size_t i = 0; i < c.networkOrder; ++i)
+        c.networkN[i] = c.networkN[i + 1];
+    c.networkN[c.networkOrder] = 0.0;
+    for (size_t i = c.networkOrder; i > 0; --i)
+        c.networkN[i] = c.networkN[i - 1] + w * c.networkN[i];
+    c.networkN[0] *= w;
+}
+
+ToneCircuit solveHiwatt (const ToneKnobs& k) noexcept
+{
+    const double t = juce::jlimit (1.0e-4, 1.0 - 1.0e-4, k[0]), m = juce::jlimit (1.0e-4, 1.0 - 1.0e-4, k[1]), p = juce::jlimit (0.0, 1.0, k[3]);
+    enum { ground, in, a, x, j, y, z, top, wiper, mid, count };
+    Network n (count);
+    n.resistor (in, a, hiwattSource);
+    n.resistor (a, x, 0.1);
+    n.capacitor (x, ground, 0.047);
+    n.capacitor (x, j, 0.047);
+    n.capacitor (a, y, 0.001);
+    n.resistor (y, z, 0.22);
+    n.capacitor (y, top, 220.0e-6);
+    n.resistor (top, wiper, 0.22 * (1.0 - t));
+    n.resistor (wiper, z, 0.22 * t);
+    n.resistor (z, mid, 0.022);
+    n.resistor (mid, j, 0.1 * m);
+    n.capacitor (mid, j, 0.001);
+    n.resistor (j, ground, 0.47 * logTaper (k[2]));
+    n.resistor (wiper, ground, hiwattLoad);
+
+    ToneCircuit out {};
+    n.solve (wiper, 5, out);
+    moveDcZero (out);
+
+    ToneCircuit presence {};
+    setPresence (presence, hiwattPresencePot * (1.0 - p) + hiwattPresenceEnd, hiwattFeedbackResistor, hiwattOpenGain, hiwattFeedbackShunt);
+    const double cutZero = (hiwattPresencePot * p + hiwattPresenceEnd) * hiwattCutCap, cutPole = cutZero + hiwattCutSource * hiwattCutCap;
+    out.isActive = true;
+    out.numActive = 1;
+    out.active[0] = { cutZero * presence.cutZero, cutZero + presence.cutZero, 1.0, cutPole * presence.cutPole, cutPole + presence.cutPole, 1.0, 2000.0 };
+    return out;
+}
+
+ToneCircuit solveValvestate (const ToneKnobs& k) noexcept
+{
+    const double t = juce::jlimit (1.0e-4, 1.0 - 1.0e-4, k[0]), m = juce::jlimit (1.0e-3, 1.0 - 1.0e-4, k[1]);
+    enum { ground, in, a, top, wiper, b, slope, d, count };
+    Network n (count);
+    n.resistor (in, a, 0.00022);
+    n.capacitor (a, top, 0.0047);
+    n.resistor (top, wiper, 0.022 * (1.0 - t));
+    n.resistor (wiper, b, 0.022 * t);
+    n.resistor (a, slope, 0.0033);
+    n.capacitor (slope, ground, 0.022);
+    n.capacitor (slope, b, 0.22);
+    n.capacitor (slope, d, 0.22);
+    n.resistor (b, d, 0.1 * logTaper (k[2]) + 0.0047 * (1.0 - m));
+    n.resistor (d, ground, 0.0047 * m);
+    n.resistor (wiper, ground, 0.047);
+
+    ToneCircuit out {};
+    n.solve (wiper, 4, out);
+    moveDcZero (out);
+    out.isActive = true;
+    out.numActive = 0;
+    return out;
+}
+
+// The Bluesbreaker's kind of stack, as in solveStack, but its output capacitor needs the general solver.
+ToneCircuit solveSuperLead (double t, double gBD, double gD, double presence) noexcept
+{
+    const auto& c = superLeadParts;
+    enum { ground, in, a, top, wiper, b, slope, d, count };
+    Network n (count);
+    n.resistor (in, a, c.plateImpedance);
+    n.capacitor (a, top, c.trebleCap);
+    n.resistor (top, wiper, c.treblePot * (1.0 - t));
+    n.resistor (wiper, b, c.treblePot * t);
+    n.resistor (a, slope, c.slopeResistor);
+    n.capacitor (slope, b, c.trebleReturnCap);
+    n.capacitor (slope, d, c.bassCap);
+    n.resistor (b, d, 1.0 / gBD);
+    n.resistor (d, ground, 1.0 / gD);
+    n.resistor (wiper, ground, c.load);
+    n.capacitor (wiper, ground, superLeadLoadCap);
+
+    ToneCircuit out {};
+    n.solve (wiper, 4, out);
+    moveDcZero (out);
+    ToneCircuit p {};
+    setMarshallPresence (p, std::max (1.0e-4, presence), superLeadFeedbackResistor, superLeadOpenGain); // at 0 it's no filter at all
+    out.isActive = true;
+    out.numActive = 1;
+    out.active[0] = { 0.0, p.cutZero, 1.0, 0.0, p.cutPole, 1.0, 1000.0 };
+    return out;
+}
+
+double facMicrofarads (double fac) noexcept
+{
+    std::array<double, 6> steps {};
+    double sum = 1.0 / facCoupling;
+    steps[0] = facCoupling;
+    for (size_t i = 0; i < facCaps.size(); ++i)
+        steps[i + 1] = 1.0 / (sum += 1.0 / facCaps[i]);
+    const double x = juce::jlimit (0.0, 1.0, fac) * 5.0;
+    const auto i = std::min ((size_t) x, (size_t) 4);
+    return steps[i] * std::pow (steps[i + 1] / steps[i], x - (double) i);
+}
+
+ToneCircuit solveOrange (const ToneKnobs& k) noexcept
+{
+    const double t = logTaper (k[0]), b = logTaper (k[1]), d = juce::jlimit (0.0, 1.0, k[2]);
+    enum { ground, in, plate, bassTop, bassWiper, bassEnd, trebleTop, wiper, trebleEnd, count };
+    Network n (count);
+    n.resistor (in, plate, orangeSource);
+    n.resistor (plate, bassTop, 0.1);
+    n.resistor (bassTop, bassWiper, 1.0 - b);
+    n.capacitor (bassTop, bassWiper, 0.0022);
+    n.resistor (bassWiper, bassEnd, b);
+    n.capacitor (bassWiper, bassEnd, 0.010);
+    n.resistor (bassEnd, ground, 0.022);
+    n.resistor (bassWiper, wiper, 0.1);
+    n.capacitor (plate, trebleTop, 330.0e-6);
+    n.resistor (trebleTop, wiper, 1.0 - t);
+    n.resistor (wiper, trebleEnd, t);
+    n.capacitor (trebleEnd, ground, 0.0022);
+    n.resistor (wiper, ground, 1.0); // Volume
+
+    ToneCircuit out {};
+    n.solve (wiper, 4, out);
+    out.isActive = true;
+    out.numActive = 2;
+
+    // HF Drive. The cathode's impedance is r (1 + a s) / (1 + b s).
+    const double upper = drivePot * (1.0 - d), lower = drivePot * d;
+    const double r = driveCathode * drivePot / (driveCathode + drivePot);
+    const double az = upper * lower * driveCap / drivePot, bz = lower * driveCap * (driveCathode + upper) / (driveCathode + drivePot);
+    constexpr double tube = 0.062, tau = drivePlate * drivePlateCap, loop = 100.0 * drivePower / driveFeedback;
+    const double still = tube + 101.0 * r, moving = tube * bz + 101.0 * r * az;
+    const double scale = 1.0 / (still + drivePlate * (1.0 + loop * r));
+    out.active[0] = { 0.0, drivePlate * scale * bz, drivePlate * scale,
+                      moving * tau * scale, (moving + still * tau + drivePlate * (bz + loop * r * az)) * scale, 1.0, 2000.0 };
+
+    // The FAC, with its zero at DC moved like the networks'.
+    const double fac = facMicrofarads (k[3]) * facResistance;
+    out.active[1] = { 0.0, fac, fac * radians (dcZeroHz), 0.0, fac, 1.0, 500.0 };
+    return out;
+}
+
+ToneCircuit solveValco (double volume) noexcept
+{
+    const double lower = logTaper (volume);
+    enum { ground, in, plate, top, wiper, count };
+    Network n (count);
+    n.resistor (in, plate, valcoSource);
+    n.capacitor (plate, top, valcoCoupling);
+    n.resistor (top, wiper, valcoPot * (1.0 - lower));
+    n.capacitor (top, wiper, valcoBrightCap);
+    n.resistor (wiper, ground, valcoPot * lower);
+
+    ToneCircuit out {};
+    n.solve (wiper, 2, out);
+    moveDcZero (out);
+    out.isActive = true;
+    out.numActive = 0;
+    return out;
 }
 
 // The GK's knobs, in panel order. Each one's dB follow its rotation.
@@ -331,8 +645,18 @@ std::array<const char*, numToneKnobs> toneKnobNames (ToneCircuitType type) noexc
         return { "Treble", "Middle", "Bass", nullptr };
     if (type == ToneCircuitType::mesaClean)
         return { "Treble", "Mid", "Bass", "Presence" };
-    if (type == ToneCircuitType::hotRod || type == ToneCircuitType::triaxis || type == ToneCircuitType::bluesbreaker)
+    if (type == ToneCircuitType::valvestate || type == ToneCircuitType::bluesJunior)
+        return { "Treble", "Middle", "Bass", nullptr };
+    if (type == ToneCircuitType::ac50 || type == ToneCircuitType::ac100)
+        return { "Treble", "Bass", nullptr, nullptr };
+    if (type == ToneCircuitType::orange)
+        return { "Treble", "Bass", "HF Drive", "FAC" };
+    if (type == ToneCircuitType::hotRod || type == ToneCircuitType::triaxis || type == ToneCircuitType::bluesbreaker
+        || type == ToneCircuitType::hiwatt || type == ToneCircuitType::superLead || type == ToneCircuitType::jcm900
+        || type == ToneCircuitType::demeter || type == ToneCircuitType::jcm800)
         return { "Treble", "Middle", "Bass", "Presence" };
+    if (type == ToneCircuitType::valco)
+        return { "Volume", nullptr, nullptr, nullptr };
     if (type == ToneCircuitType::krueger)
         return { "Treble", "Hi-Mid", "Lo-Mid", "Bass" };
     return { "Treble", "Bass", "Cut", nullptr };
@@ -378,6 +702,60 @@ ToneCircuit solveToneCircuit (ToneCircuitType type, const ToneKnobs& k) noexcept
 {
     if (type == ToneCircuitType::krueger)
         return solveKrueger (k);
+
+    if (type == ToneCircuitType::hiwatt)
+        return solveHiwatt (k);
+
+    if (type == ToneCircuitType::valvestate)
+        return solveValvestate (k);
+
+    if (type == ToneCircuitType::orange)
+        return solveOrange (k);
+
+    if (type == ToneCircuitType::valco)
+        return solveValco (k[0]);
+
+    if (type == ToneCircuitType::demeter)
+    {
+        const double mid = juce::jlimit (1.0e-3, 1.0 - 1.0e-4, k[1]);
+        auto c = solveStack (demeterParts, juce::jlimit (1.0e-4, 1.0 - 1.0e-4, k[0]), 1.0 / (demeterBassPot * logTaper (k[2]) + demeterMiddlePot * (1.0 - mid)),
+                             1.0 / (demeterMiddlePot * mid));
+        setMarshallPresence (c, juce::jlimit (0.0, 1.0, k[3]), superLeadFeedbackResistor, superLeadOpenGain);
+        return c;
+    }
+
+    if (type == ToneCircuitType::ac50 || type == ToneCircuitType::ac100)
+    {
+        const bool big = type == ToneCircuitType::ac100;
+        const double bass = logTaper (k[1]);
+        return solveStack (big ? ac100Parts : ac50Parts, big ? logTaper (k[0]) : juce::jlimit (1.0e-4, 1.0 - 1.0e-4, k[0]), 1.0 / (voxBassPot * bass), 1.0 / (voxBassPot * (1.0 - bass)) + 1.0 / voxBassResistor);
+    }
+
+    if (type == ToneCircuitType::superLead || type == ToneCircuitType::jcm900 || type == ToneCircuitType::jcm800 || type == ToneCircuitType::bluesJunior)
+    {
+        const bool junior = type == ToneCircuitType::bluesJunior;
+        const double treble = juce::jlimit (1.0e-4, 1.0 - 1.0e-4, k[0]), mid = juce::jlimit (1.0e-3, 1.0 - 1.0e-4, k[1]), presence = juce::jlimit (0.0, 1.0, k[3]);
+        const double midPot = junior ? juniorMiddlePot : marshallMiddlePot, bassPot = junior ? juniorBassPot : marshallBassPot;
+        const double gBD = 1.0 / (bassPot * logTaper (k[2]) + midPot * (1.0 - mid)), gD = 1.0 / (midPot * mid);
+        if (junior)
+            return solveStack (juniorParts, treble, gBD, gD);
+
+        if (type == ToneCircuitType::superLead)
+            return solveSuperLead (treble, gBD, gD, presence);
+
+        if (type == ToneCircuitType::jcm800)
+        {
+            auto c = solveStack (jcm800Parts, treble, gBD, gD);
+            setPresence (c, jcm800PresencePot * (1.0 - presence), jcm800FeedbackResistor, jcm800OpenGain);
+            return c;
+        }
+
+        auto c = solveStack (jcm900Parts, treble, gBD, gD);
+        const double r = jcm900PresenceResistor + jcm900PresencePot * (1.0 - presence), tube = 0.062 + jcm900Plate;
+        c.cutZero = (jcm900Cathode + r) * jcm900PresenceCap;
+        c.cutPole = jcm900PresenceCap * (tube * (jcm900Cathode + r) + 101.0 * jcm900Cathode * r) / (tube + 101.0 * jcm900Cathode);
+        return c;
+    }
 
     if (type == ToneCircuitType::fenderDeluxe)
         return solveStack (twinParts, logTaper (k[0], twinTaper), 1.0 / (twinBassPot * logTaper (k[1])), 1.0 / deluxeMiddleResistor);
@@ -450,8 +828,19 @@ double toneStackMagnitudeDb (const ToneCircuit& c, double hz)
     if (c.isActive)
     {
         double db = 0.0;
-        for (const auto& section : c.active)
-            db += 10.0 * std::log10 (std::norm (analogResponse (section, hz)));
+        for (size_t i = 0; i < c.numActive; ++i)
+            db += 10.0 * std::log10 (std::norm (analogResponse (c.active[i], hz)));
+        if (c.networkOrder > 0)
+        {
+            const std::complex<double> s (0.0, juce::MathConstants<double>::twoPi * hz);
+            std::complex<double> n, d;
+            for (size_t i = c.networkOrder + 1; i-- > 0;)
+            {
+                n = n * s + c.networkN[i];
+                d = d * s + c.networkD[i];
+            }
+            db += 10.0 * std::log10 (std::norm (n / d));
+        }
         return db;
     }
 
@@ -544,6 +933,279 @@ void SmoothBiquad::stepRamp() noexcept
     update();
 }
 
+// ---- NetworkFilter ---------------------------------------------------------------
+
+namespace
+{
+// The poles of a network, as positive rad/s, ascending: as in polesOf, for any order.
+std::array<double, maxNetworkOrder> networkPoles (const ToneCircuit& c) noexcept
+{
+    std::array<double, maxNetworkOrder> out {};
+    auto d = c.networkD;
+    for (size_t found = 0, degree = c.networkOrder; found < c.networkOrder; ++found, --degree)
+    {
+        double u = 0.0;
+        for (int i = 0; i < 60; ++i)
+        {
+            double value = d[degree], slope = 0.0;
+            for (size_t k = degree; k-- > 0;)
+            {
+                slope = value - u * slope;
+                value = d[k] - u * value;
+            }
+            const double change = value / slope;
+            u += change;
+            if (std::abs (change) <= 1.0e-13 * u)
+                break;
+        }
+        // Two that meet would need infinite weights that cancel, so they're kept a hair apart.
+        out[found] = u;
+        for (size_t k = 0; k < degree; ++k)
+            d[k] = (d[k] - (k > 0 ? d[k - 1] : 0.0)) / u;
+    }
+
+    // Newton's method crawls towards two poles that nearly meet, so all are refined together, on the whole polynomial.
+    // Two that did meet would need infinite weights that cancel, so they're kept a hair apart.
+    for (int round = 0; round < 12; ++round)
+    {
+        double moved = 0.0;
+        for (size_t i = 0; i < c.networkOrder; ++i)
+        {
+            if (i > 0)
+                out[i] = std::max (out[i], out[i - 1] * (1.0 + 1.0e-7));
+            double value = 0.0, slope = 0.0, others = 0.0;
+            for (size_t k = c.networkOrder + 1; k-- > 0;)
+            {
+                slope = value - out[i] * slope;
+                value = c.networkD[k] - out[i] * value;
+            }
+            if (juce::exactlyEqual (value, 0.0) || juce::exactlyEqual (slope, 0.0))
+                continue;
+            for (size_t j = 0; j < c.networkOrder; ++j)
+                if (j != i)
+                    others += 1.0 / (out[i] - out[j]);
+            const double newton = -value / slope, step = newton / (1.0 - newton * others);
+            if (! std::isfinite (step) || std::abs (step) > 0.5 * out[i])
+                continue;
+            out[i] -= step;
+            moved = std::max (moved, std::abs (step) / out[i]);
+        }
+        if (moved < 1.0e-14)
+            break;
+    }
+    for (size_t i = 1; i < c.networkOrder; ++i)
+        out[i] = std::max (out[i], out[i - 1] * (1.0 + 1.0e-7));
+    return out;
+}
+} // namespace
+
+NetworkFilter::Design NetworkFilter::design (const ToneCircuit& c, double fs) noexcept
+{
+    Design out;
+    out.order = c.networkOrder;
+    if (out.order == 0)
+        return out;
+
+    const auto poles = networkPoles (c);
+    const double top = c.networkD[out.order];
+    out.direct = c.networkN[out.order] / top;
+    for (size_t i = 0; i < out.order; ++i)
+    {
+        double n = 0.0, rest = top;
+        for (size_t k = out.order + 1; k-- > 0;)
+            n = n * -poles[i] + c.networkN[k];
+        for (size_t j = 0; j < out.order; ++j)
+            if (j != i)
+                rest *= poles[j] - poles[i];
+        // A pole far above the audio band would ring, so it's brought down. Its weight keeps everything below it right.
+        const double g = std::min (poles[i] / (2.0 * fs), 3.0);
+        out.gain[i] = g / (1.0 + g);
+        out.weight[i] = n / (rest * poles[i]);
+    }
+    return out;
+}
+
+Biquad NetworkFilter::correction (const ToneCircuit& c, const Design& design, double fs) noexcept
+{
+    auto wanted = [&c] (double w) // at s = jw
+    {
+        const std::complex<double> s (0.0, w);
+        std::complex<double> n, d;
+        for (size_t k = c.networkOrder + 1; k-- > 0;)
+        {
+            n = n * s + c.networkN[k];
+            d = d * s + c.networkD[k];
+        }
+        return std::norm (n / d);
+    };
+    auto running = [&design] (double w) // radians per sample
+    {
+        const auto z1 = std::polar (1.0, -w);
+        std::complex<double> h = design.direct;
+        for (size_t i = 0; i < design.order; ++i)
+            h += design.weight[i] * design.gain[i] * (1.0 + z1) / (1.0 - (1.0 - 2.0 * design.gain[i]) * z1);
+        return std::norm (h);
+    };
+
+    // 1 / |A|^2 with |A|^2 = 1 - a x - b x^2 and x = 1 - cos w is a stable biquad with no zeros, 0 dB at DC. a and b
+    // are what makes it right at two frequencies.
+    const double top = std::min (16000.0, 0.42 * fs), lower = 0.65 * top;
+    std::array<double, 2> x {}, lost {};
+    for (size_t i = 0; i < 2; ++i)
+    {
+        const double w = radians (i == 0 ? lower : top) / fs;
+        x[i] = 1.0 - std::cos (w);
+        lost[i] = 1.0 - running (w) / wanted (w * fs);
+    }
+    const double det = x[0] * x[1] * (x[1] - x[0]);
+    double a = (lost[0] * x[1] * x[1] - lost[1] * x[0] * x[0]) / det, b = (lost[1] * x[0] - lost[0] * x[1]) / det;
+    const double nyquist = 1.0 - 2.0 * a - 4.0 * b; // must stay positive
+    if (nyquist < 0.02)
+    {
+        const double less = 0.98 / (1.0 - nyquist);
+        a *= less;
+        b *= less;
+    }
+
+    // Spectral factorisation: |1 + ...|^2 from its values at DC (1), Nyquist and in between.
+    const double rootNyquist = std::sqrt (std::max (0.02, 1.0 - 2.0 * a - 4.0 * b));
+    const double w2 = 0.5 * (1.0 + rootNyquist), a1 = 0.5 * (1.0 - rootNyquist); // d0 + d2, d1
+    const double product = -0.25 * (2.0 * b) * 0.5; // d0 d2: the coefficient of cos 2w is 2 d0 d2 = -b / 2
+    const double d0 = 0.5 * (w2 + std::sqrt (std::max (0.0, w2 * w2 - 4.0 * product))), d2 = w2 - d0;
+    return { 1.0 / d0, 0.0, 0.0, a1 / d0, d2 / d0 };
+}
+
+std::vector<Biquad> NetworkFilter::sections (const Design& d, bool inverse)
+{
+    if (d.order == 0)
+        return {};
+
+    // Back to polynomials, in u = (1 - 1/z) / (1 + 1/z), which is s / (2 fs).
+    using Coefficients = std::vector<double>;
+    Coefficients poles;
+    for (size_t i = 0; i < d.order; ++i)
+        poles.push_back (d.gain[i] / (1.0 - d.gain[i]));
+    auto product = [&] (size_t skipped)
+    {
+        Coefficients p { 1.0 };
+        for (size_t i = 0; i < d.order; ++i)
+        {
+            if (i == skipped)
+                continue;
+            p.push_back (0.0);
+            for (size_t k = p.size(); --k > 0;)
+                p[k] += p[k - 1] / poles[i];
+        }
+        return p;
+    };
+    auto top = product (d.order);
+    for (auto& v : top)
+        v *= d.direct;
+    for (size_t i = 0; i < d.order; ++i)
+    {
+        const auto p = product (i);
+        for (size_t k = 0; k < p.size(); ++k)
+            top[k] += d.weight[i] * p[k];
+    }
+
+    // Its zeros, by Aberth's method. One far above the audio band is left out: it's at 1/z = -1.
+    while (top.size() > 1 && std::abs (top.back()) * 1.0e4 < std::abs (top[top.size() - 2]))
+        top.pop_back();
+    std::vector<std::complex<double>> zeros (top.size() - 1);
+    for (size_t i = 0; i < zeros.size(); ++i)
+        zeros[i] = std::polar (std::pow (10.0, -3.0 + 0.7 * (double) i), 2.5 + 0.35 * (double) i);
+    double moved = 1.0;
+    for (int round = 0; round < 300 && moved > 1.0e-13; ++round)
+    {
+        moved = 0.0;
+        for (auto& root : zeros)
+        {
+            std::complex<double> value, slope, others;
+            for (size_t k = top.size(); k-- > 0;)
+            {
+                slope = slope * root + value;
+                value = value * root + top[k];
+            }
+            if (std::abs (value) <= 0.0)
+                continue;
+            for (const auto& other : zeros)
+                if (&other != &root)
+                    others += 1.0 / (root - other);
+            const auto newton = value / slope, change = newton / (1.0 - newton * others);
+            if (! std::isfinite (std::abs (change))) // it landed on another one, or where the slope is 0
+            {
+                root *= 1.1;
+                moved = 1.0;
+                continue;
+            }
+            root -= change;
+            moved = std::max (moved, std::abs (change) / std::abs (root));
+        }
+    }
+    for (auto& root : zeros)
+        if (std::abs (root.imag()) < 1.0e-7 * std::abs (root))
+            root = root.real();
+    std::sort (zeros.begin(), zeros.end(), [] (auto a, auto b) // complex pairs first, side by side
+    {
+        const bool aReal = std::abs (a.imag()) <= 0.0, bReal = std::abs (b.imag()) <= 0.0;
+        if (aReal != bReal) return bReal;
+        return aReal || ! juce::approximatelyEqual (a.real(), b.real()) ? a.real() > b.real() : a.imag() > b.imag();
+    });
+
+    std::vector<Biquad> out;
+    for (size_t i = 0; i < d.order; i += 2)
+    {
+        // Two roots at a time, each (1 - u / root) times (1 + 1/z).
+        auto pair = [&] (auto rootAt)
+        {
+            std::array<std::complex<double>, 3> p { 1.0, 0.0, 0.0 };
+            for (size_t j = i; j < std::min (i + 2, d.order); ++j)
+            {
+                const std::complex<double> over = rootAt (j), c0 = 1.0 - over, c1 = 1.0 + over;
+                p = { p[0] * c0, p[1] * c0 + p[0] * c1, p[2] * c0 + p[1] * c1 };
+            }
+            return std::array<double, 3> { p[0].real(), p[1].real(), p[2].real() };
+        };
+        auto b = pair ([&] (size_t j) { return j < zeros.size() ? 1.0 / zeros[j] : std::complex<double>(); });
+        const auto a = pair ([&] (size_t j) { return std::complex<double> (-1.0 / poles[j]); });
+        if (i == 0)
+            for (auto& v : b)
+                v *= top[0];
+        const auto& n = inverse ? a : b;
+        const auto& m = inverse ? b : a;
+        out.push_back ({ n[0] / m[0], n[1] / m[0], n[2] / m[0], m[1] / m[0], m[2] / m[0] });
+    }
+    return out;
+}
+
+void NetworkFilter::rampTo (const Design& d, int numSamples) noexcept
+{
+    target = d;
+    remaining = juce::jmax (1, numSamples);
+    const double n = remaining;
+    step.direct = (target.direct - now.direct) / n;
+    for (size_t i = 0; i < now.order; ++i)
+    {
+        step.gain[i] = (target.gain[i] - now.gain[i]) / n;
+        step.weight[i] = (target.weight[i] - now.weight[i]) / n;
+    }
+}
+
+void NetworkFilter::stepRamp() noexcept
+{
+    if (--remaining == 0)
+    {
+        now = target;
+        return;
+    }
+    now.direct += step.direct;
+    for (size_t i = 0; i < now.order; ++i)
+    {
+        now.gain[i] += step.gain[i];
+        now.weight[i] += step.weight[i];
+    }
+}
+
 // ---- SwitchStage -----------------------------------------------------------------
 
 void SwitchStage::prepare (double fs, int numChannels, const AnalogSection& section, bool on)
@@ -591,8 +1253,10 @@ void SwitchStage::process (float* const* channels, int numChannels, int numSampl
 void ToneStage::prepare (double fs, int numChannels, ToneCircuitType circuit, const ToneKnobs& ref, const ToneKnobs& initial)
 {
     type = circuit;
+    sampleRate = fs;
     matcher.prepare (fs, 64);
     reference = solveToneCircuit (type, ref);
+    recordedNetwork = NetworkFilter::design (reference, fs);
     numSections = reference.numSections();
     easing = 1.0 - std::exp (-updateInterval / (0.012 * fs));
     design (ref);
@@ -619,6 +1283,53 @@ void ToneStage::jumpTo (const ToneKnobs& k) noexcept
             c.moving[i].set (sections[i]);
             c.fixed[i].set (inverse[i]);
         }
+
+    for (auto& c : chains)
+    {
+        c.movingNetwork.set (network);
+        c.fixedNetwork.set (recordedNetwork);
+    }
+    drivenChains = chains;
+}
+
+void ToneStage::restartDriven() noexcept
+{
+    // In the middle of a move they start where the move is going, which nobody hears: it fades in from silence.
+    for (auto& c : drivenChains)
+    {
+        for (size_t i = 0; i < numSections; ++i)
+        {
+            c.moving[i].set (sections[i]);
+            c.fixed[i].set (inverse[i]);
+        }
+        c.movingNetwork.set (network);
+        c.fixedNetwork.set (recordedNetwork);
+        c.lastIn = c.lastOut = 0.0;
+    }
+}
+
+void ToneStage::undo (float* const* driven, int numChannels, int numSamples) noexcept
+{
+    numChannels = juce::jmin (numChannels, (int) drivenChains.size());
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto& chain = drivenChains[(size_t) ch];
+        for (int i = 0; i < numSamples; ++i)
+        {
+            double x = driven[ch][i];
+            if (network.order > 0)
+            {
+                // A network gives nothing at half the sample rate, so backwards it would ring there for ever at any
+                // rounding error. Taking just that frequency out first stops it, and changes 16 kHz by 0.04 dB at 48 kHz.
+                constexpr double r = 0.9;
+                chain.lastOut = 0.5 * (1.0 + r) * (x + chain.lastIn) - r * chain.lastOut;
+                chain.lastIn = x;
+                x = chain.fixedNetwork.processInverse (chain.lastOut);
+            }
+            for (size_t s = 0; s < numSections; ++s) x = chain.fixed[s].processSample (x);
+            driven[ch][i] = (float) x;
+        }
+    }
 }
 
 void ToneStage::setTarget (const ToneKnobs& k) noexcept
@@ -629,12 +1340,14 @@ void ToneStage::setTarget (const ToneKnobs& k) noexcept
 
 void ToneStage::design (const ToneKnobs& k) noexcept
 {
-    const auto analog = toneSections (solveToneCircuit (type, k), reference);
+    const auto circuit = solveToneCircuit (type, k);
+    network = NetworkFilter::design (circuit, sampleRate);
+    const auto analog = toneSections (circuit, reference);
     for (size_t i = 0; i < numSections; ++i)
-        sections[i] = matcher.match (analog[i]);
+        sections[i] = network.order > 0 && i == circuit.numActive ? NetworkFilter::correction (circuit, network, sampleRate) : matcher.match (analog[i]);
 }
 
-void ToneStage::process (float* const* channels, int numChannels, int numSamples) noexcept
+void ToneStage::process (float* const* channels, int numChannels, int numSamples, float* const* driven) noexcept
 {
     numChannels = juce::jmin (numChannels, (int) chains.size());
 
@@ -645,9 +1358,17 @@ void ToneStage::process (float* const* channels, int numChannels, int numSamples
         if (knobs[0].isMoving() || knobs[1].isMoving() || knobs[2].isMoving() || knobs[3].isMoving())
         {
             design ({ knobs[0].advance (easing), knobs[1].advance (easing), knobs[2].advance (easing), knobs[3].advance (easing) });
-            for (auto& chain : chains)
-                for (size_t i = 0; i < numSections; ++i)
-                    chain.moving[i].rampTo (sections[i], n);
+            for (auto* all : { &chains, driven != nullptr ? &drivenChains : nullptr })
+            {
+                if (all == nullptr)
+                    continue;
+                for (auto& chain : *all)
+                {
+                    for (size_t i = 0; i < numSections; ++i)
+                        chain.moving[i].rampTo (sections[i], n);
+                    chain.movingNetwork.rampTo (network, n);
+                }
+            }
         }
 
         for (int ch = 0; ch < numChannels; ++ch)
@@ -657,9 +1378,24 @@ void ToneStage::process (float* const* channels, int numChannels, int numSamples
             for (int i = 0; i < n; ++i)
             {
                 double x = data[i];
+                if (network.order > 0)
+                    x = chain.movingNetwork.processSample (chain.fixedNetwork.processInverse (x));
                 for (size_t s = 0; s < numSections; ++s) x = chain.fixed[s].processSample (x);
                 for (size_t s = 0; s < numSections; ++s) x = chain.moving[s].processSample (x);
                 data[i] = (float) x;
+            }
+
+            if (driven == nullptr)
+                continue;
+            auto* other = driven[ch] + start;
+            auto& through = drivenChains[(size_t) ch];
+            for (int i = 0; i < n; ++i)
+            {
+                double x = other[i];
+                if (network.order > 0)
+                    x = through.movingNetwork.processSample (x);
+                for (size_t s = 0; s < numSections; ++s) x = through.moving[s].processSample (x);
+                other[i] = (float) x;
             }
         }
     }

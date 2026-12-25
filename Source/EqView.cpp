@@ -197,7 +197,7 @@ void EqView::paint (juce::Graphics& g)
     g.fillAll (look->getScreenColour());
 
     // Grid.
-    g.setFont (look->valueFont().withHeight (12.0f));
+    g.setFont (look->valueFont (12.0f));
     const float half = 0.5f * (float) scale;
     for (int i = (int) std::ceil (bottomDb / half - 0.01f); (float) i * half <= topDb + 0.01f; ++i) // a faint line between each numbered pair
     {
