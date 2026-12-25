@@ -951,20 +951,25 @@ int runTone (const juce::File& ampFile)
             std::printf ("  clicks   %-9s %5.0f Hz sine: worst jump %.2fx the sine's own  %s\n", knob < knobCount ? names[(size_t) knob] : "all", toneHz, ratio, verdict (ratio < 2.0));
         }
 
-    // 5. Cost while knobs move continuously.
+    // 5. Cost while knobs move continuously: the fastest of three goes, since whatever
+    // else the computer is doing can only slow one down.
     {
-        ToneStage stage;
-        stage.prepare (fs, 1, type, ref, ref);
-        std::vector<float> buf (480000, 0.1f);
-        const auto begin = juce::Time::getMillisecondCounterHiRes();
-        for (int start = 0; start + 480 <= (int) buf.size(); start += 480)
+        double percent = 1.0e9;
+        for (int go = 0; go < 3; ++go)
         {
-            const double v = 0.5 + 0.5 * std::sin (start * 1.0e-4);
-            stage.setTarget ({ v, 1.0 - v, v, knobCount > 3 ? v : 0.0 });
-            float* chans[] = { buf.data() + start };
-            stage.process (chans, 1, 480);
+            ToneStage stage;
+            stage.prepare (fs, 1, type, ref, ref);
+            std::vector<float> buf (480000, 0.1f);
+            const auto begin = juce::Time::getMillisecondCounterHiRes();
+            for (int start = 0; start + 480 <= (int) buf.size(); start += 480)
+            {
+                const double v = 0.5 + 0.5 * std::sin (start * 1.0e-4);
+                stage.setTarget ({ v, 1.0 - v, v, knobCount > 3 ? v : 0.0 });
+                float* chans[] = { buf.data() + start };
+                stage.process (chans, 1, 480);
+            }
+            percent = std::min (percent, (juce::Time::getMillisecondCounterHiRes() - begin) / 10000.0 * 100.0);
         }
-        const double percent = (juce::Time::getMillisecondCounterHiRes() - begin) / 10000.0 * 100.0;
         std::printf ("  CPU with all knobs moving, 48 kHz mono: %.2f%% of one core  %s\n", percent, verdict (percent < 5.0));
     }
 

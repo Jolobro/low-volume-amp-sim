@@ -94,7 +94,7 @@ static int drawImages (const juce::File& folder, const juce::StringArray& amps)
             file.deleteFile();
             juce::FileOutputStream out (file);
             juce::PNGImageFormat().writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f), out);
-            std::cout << file.getFullPathName() << "\n";
+            std::cout << file.getFullPathName() << std::endl; // at once, in case the next one crashes
         }
     }
     return 0;
