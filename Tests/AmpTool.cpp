@@ -1982,7 +1982,7 @@ int runCabinet (const juce::File& ampFile)
 int runRollOff (const juce::File& ampFile)
 {
     const auto amp = getAmp (ampFile);
-    constexpr double fs = 48000.0;
+    static constexpr double fs = 48000.0;
     constexpr int order = 17;
     bool ok = true;
     auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };

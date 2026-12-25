@@ -76,8 +76,10 @@ target_link_libraries(LowVolumeAmpSim
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
-        juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+if(NOT MSVC) # there it takes three times as long to build
+    target_link_libraries(LowVolumeAmpSim PUBLIC juce::juce_recommended_lto_flags)
+endif()
 
 # ---- AmpTool: offline response tests and helpers (see Tests/AmpTool.cpp) ----
 juce_add_console_app(AmpTool PRODUCT_NAME "AmpTool")
