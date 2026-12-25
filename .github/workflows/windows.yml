@@ -27,6 +27,7 @@ jobs:
           submodules: true
 
       - name: Build
+        id: build
         run: |
           cmake -B build -A x64
           cmake --build build --config Release --parallel
@@ -37,25 +38,26 @@ jobs:
       # Some amps are still being voiced and miss these checks on the Mac too, so they're
       # only reported. Move a check up into Test once every amp passes it.
       - name: Test the voicing (reported only)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
         run: ctest --test-dir build -C Release -j 4 --output-on-failure -R '^(artifacts|rolloff|channels|speakers)\.'
 
       # What auval is to the Audio Unit.
       - name: Validate the VST3
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip
           unzip -q pluginval.zip -d pluginval
           pluginval/pluginval.exe --strictness-level 5 --validate-in-process --validate "build/LowVolumeAmpSim_artefacts/Release/VST3/Low Volume Amp Sim.vst3"
 
       - name: Draw the windows
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           mkdir -p build/windows-images
           build/Release/PluginTest.exe images build/windows-images
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: Low Volume Amp Sim for Windows
           path: |
@@ -63,7 +65,7 @@ jobs:
             build/LowVolumeAmpSim_artefacts/Release/Standalone
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: Test results
           path: |

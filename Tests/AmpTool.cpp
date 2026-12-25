@@ -1535,7 +1535,7 @@ int runVibrato (const juce::File& ampFile)
 
     bool ok = true;
     auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
-    constexpr double pi = juce::MathConstants<double>::pi, fs = 48000.0;
+    static constexpr double pi = juce::MathConstants<double>::pi, fs = 48000.0;
     auto response = [] (const Biquad& b, double hz)
     {
         const auto z = std::polar (1.0, -2.0 * pi * hz / fs);

@@ -35,7 +35,7 @@ void shadow (juce::Graphics& g, float x, float y, float radius, float strength)
 // One seamless tile of pebbled vinyl, black or orange, lit from the top left.
 juce::Image makeTolex (bool orange)
 {
-    constexpr int n = 256;
+    static constexpr int n = 256; // static, for Microsoft's compiler: the lambda below uses it
     juce::Random rng (7);
     std::vector<float> h ((size_t) (n * n)), t (h.size());
     for (auto& v : h)
