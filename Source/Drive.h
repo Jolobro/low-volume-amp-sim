@@ -2,6 +2,7 @@
 
 #include <juce_dsp/juce_dsp.h>
 #include "DriveCurves.h"
+#include "PlayingLevel.h"
 #include "VoiceCurve.h"
 
 // Drive: the distortion of the amp turned up. The knob is the real amp's own Volume (or Gain), and the
@@ -36,10 +37,21 @@ struct DriveStep
     bool changeOnly = false;
 };
 
+// The level changes that keep the loudness the same at Drive 0, 1 ... 10. A row for each of several playing levels, 6 dB
+// apart with the typical one in the middle, since louder playing has more to lose.
+struct DriveLevels
+{
+    static constexpr size_t numRows = 7;
+    static constexpr double playingDb (size_t row) noexcept { return typicalPlayingDb + 6.0 * ((double) row - 3.0); }
+    double at (double knob, double playingDb) const noexcept; // knob: 0 to 1
+
+    std::array<std::array<double, 11>, numRows> rows {};
+};
+
 struct DriveChain
 {
     std::vector<DriveStep> steps;
-    std::array<double, 11> levelDb {}; // keeps the loudness about the same at Drive 0, 1 ... 10
+    DriveLevels levels;
 };
 
 struct DriveModel
@@ -59,14 +71,15 @@ class DriveStage
 public:
     static constexpr int maxBlock = 128; // the longest it takes at once
 
-    void prepare (const DriveModel&, double sampleRate, int numChannels, double knob, double sensitivityDb, size_t input);
+    // playingDb: see PlayingLevel. Without the sensitivity, which is added to it here.
+    void prepare (const DriveModel&, double sampleRate, int numChannels, double knob, double sensitivityDb, double playingDb, size_t input);
 
     // Goes straight to these settings, from silence.
-    void jumpTo (double knob, double sensitivityDb, size_t input) noexcept;
+    void jumpTo (double knob, double sensitivityDb, double playingDb, size_t input) noexcept;
 
     // Call once per block. False if Drive is at 0 and has faded out: the rest needn't run. 'started' says that it was
     // idle until now, so anything run alongside it should start from silence too.
-    bool update (double knob, double sensitivityDb, size_t input, bool& started) noexcept;
+    bool update (double knob, double sensitivityDb, double playingDb, size_t input, bool& started) noexcept;
 
     // Moves the settings on, and says how many of the samples left to process together.
     int advance (int samplesLeft) noexcept;
@@ -100,7 +113,7 @@ private:
     struct Chain
     {
         std::vector<Step> before, after; // the last few of 'after' undo what the shelves did
-        std::array<double, 11> levelDb {};
+        DriveLevels levels;
         bool changeOnly = false;
     };
     using Oversampler = juce::dsp::Oversampling<double>;
@@ -122,6 +135,7 @@ private:
 
     double knobTarget = 0, knobA = 0, knob = 0, knobCoeff = 1; // two smoothers in series
     double inputVolts = driveFullScaleVolts, inputTarget = driveFullScaleVolts;
+    double playing = typicalPlayingDb, playingTarget = typicalPlayingDb;
     double outputLevel = 1, outputTarget = 1;
     juce::SmoothedValue<double> mix;
 };

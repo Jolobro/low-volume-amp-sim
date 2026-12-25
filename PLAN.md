@@ -377,7 +377,7 @@ The plugin is built with JUCE and CMake in C++ on a Mac, as an Audio Unit (AUv2)
 - **Formats:** AU for Logic on the Mac, VST3 on Windows (added 2026-12-25). Both also build a Standalone app, useful for quick testing.
 - **Architecture:** universal binary (Apple Silicon and Intel).
 - **Validation:** Apple's `auval` tool must pass before every test in Logic. On Windows, `pluginval` does the same job.
-- **Windows:** `.github/workflows/windows.yml` builds and tests the VST3 on GitHub's Windows machines at every push. Download it from the run's page, under Artifacts, and copy `Low Volume Amp Sim.vst3` to `C:\Program Files\Common Files\VST3`. To build it on a PC instead: Visual Studio with C++, then `cmake -B build -A x64` and `cmake --build build --config Release`.
+- **Windows:** `.github/workflows/windows.yml` builds and tests the VST3 on GitHub's Windows machines at every push of code. Download it from the run's page, under Artifacts, and copy `Low Volume Amp Sim.vst3` to `C:\Program Files\Common Files\VST3`. To build it on a PC instead: Visual Studio with C++, then `cmake -B build -A x64` and `cmake --build build --config Release`.
 - **Windows lettering:** Windows lacks the Mac's typefaces, so `Source/AmpLook.cpp` swaps in the nearest ones it has. Building with `LVAS_WINDOWS_FONTS=1` shows them on the Mac, all but the brush script.
 - **All checks at once:** `ctest --test-dir build -C Release -j 6`, on either system.
 - **Signing:** not needed for personal use on your own Mac.

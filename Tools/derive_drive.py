@@ -52,6 +52,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, "..", "build", "AmpTool_artefacts", "Release", "AmpTool")
@@ -295,22 +296,28 @@ def main():
             if key == "artifacts":
                 amp["drive"] = stages(name)
         write(path, amp)
-    # AmpTool plays a guitar through each at every setting, and says how much louder it got.
-    jobs = [(name, subprocess.Popen([TOOL, "drivelevel", os.path.join(HERE, "..", "Amps", f"{name}.json")], stdout=subprocess.PIPE, text=True)) for name in names]
+    # AmpTool plays a guitar through each at every setting, from quiet to hot, and says how much louder it got.
+    def level(name):
+        return subprocess.run([TOOL, "drivelevel", os.path.join(HERE, "..", "Amps", f"{name}.json")], stdout=subprocess.PIPE, text=True)
+
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 4) * 2 // 3)) as pool:
+        jobs = list(zip(names, pool.map(level, names)))
     failed = []
     for name, job in jobs:
-        report = job.communicate()[0]
-        rows = re.findall(r"^ *chain \d+ level: (.*)$", report, re.M)
+        report = job.stdout
+        rows = {}
+        for chain, row in re.findall(r"^ *chain (\d+) level: (.*)$", report, re.M):
+            rows.setdefault(int(chain), []).append([float(v) for v in row.split()])
         path = os.path.join(HERE, "..", "Amps", f"{name}.json")
         amp = json.load(open(path, encoding="utf-8"))
         if job.returncode or len(rows) != len(amp["drive"]["chains"]):
             failed.append(name)
             print(report)
             continue
-        for chain, row in zip(amp["drive"]["chains"], rows):
-            chain["levelDb"] = [float(v) for v in row.split()]
+        for i, chain in enumerate(amp["drive"]["chains"]):
+            chain["levelDb"] = rows[i]  # a row for each playing level: see DriveLevels in Source/Drive.h
         write(path, amp)
-        print(name, "; ".join(rows))
+        print(name, "levelled")
     if failed:
         sys.exit("not levelled: " + ", ".join(failed))
 

@@ -148,6 +148,9 @@ private:
     lvas::AmpSelector selector;
     SignalTap inputTap, outputTap;
     std::atomic<float> meterLevelDb { -120.0f }, meterGainDb { 0.0f };
+    // How loud this guitar gets, for Drive. Saved with the project, so that a bounce sounds like what was heard.
+    lvas::PlayingLevel playingLevel;
+    std::atomic<double> playingDb { lvas::typicalPlayingDb };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LowVolumeAmpSimProcessor)
 };

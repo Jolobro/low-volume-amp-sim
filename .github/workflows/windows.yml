@@ -1,9 +1,10 @@
-# Builds and tests the plugin on a Windows PC at GitHub, on every push. The finished
+# Builds and tests the plugin on a Windows PC at GitHub, on every push of code. The finished
 # plugin is under "Artifacts" on the run's page (Actions tab).
 name: Windows
 
 on:
   push:
+    paths-ignore: ['**.md', 'Design/**', 'Tools/**'] # nothing the plugin is built from
   workflow_dispatch:
 
 permissions:
@@ -28,9 +29,6 @@ jobs:
 
       - name: Build
         id: build
-        env:
-          CL: -MP -Z7 # compile files side by side, and keep function names for crash reports
-          LINK: -DEBUG -OPT:REF -OPT:ICF
         run: |
           cmake -B build -A x64
           cmake --build build --config Release --parallel
@@ -62,34 +60,15 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           mkdir -p build/windows-images
-          build/Release/PluginTest.exe images build/windows-images && exit
-          echo "It stopped with code $?. Again, in the debugger, to see where:"
-          "/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe" -lines -g -G -c "kp 60; q" build/Release/PluginTest.exe images build/windows-images
-          exit 1
-
-      - name: Compare speeds # temporary
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          powershell -Command '(Get-CimInstance Win32_Processor).Name'
-          cp build/AmpTool_artefacts/Release/AmpTool.exe plain.exe
-          cmake -B build -DAMPTOOL_LTO=ON > /dev/null
-          cmake --build build --config Release --target AmpTool > /dev/null
-          cp build/AmpTool_artefacts/Release/AmpTool.exe lto.exe
-          for go in 1 2; do for tool in plain lto; do
-            echo "== $tool, go $go"
-            ./$tool.exe engine Amps/ac30.json Amps/hiwatt.json Amps/twin.json Amps/jcm800.json | grep CPU || true
-            for amp in hiwatt or120 ac30; do echo "tone $amp $(./$tool.exe tone Amps/$amp.json | grep CPU)"; done
-            for amp in hiwatt ac30; do echo "drive $amp $(./$tool.exe drive Amps/$amp.json | grep CPU:)"; done
-          done; done
+          build/Release/PluginTest.exe images build/windows-images
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: Low Volume Amp Sim for Windows
           path: |
-            build/LowVolumeAmpSim_artefacts/Release/VST3
-            build/LowVolumeAmpSim_artefacts/Release/Standalone
+            build/LowVolumeAmpSim_artefacts/Release/VST3/*.vst3
+            build/LowVolumeAmpSim_artefacts/Release/Standalone/*.exe
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

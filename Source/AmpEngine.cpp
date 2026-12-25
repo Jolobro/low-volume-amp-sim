@@ -177,7 +177,7 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
     contour.prepare (fs, numChannels, contourSection (amp.toneCircuit), contourSwitch && s.contour);
     drivenBright = bright;
     drivenContour = contour;
-    drive.prepare (amp.drive, fs, numChannels, s.drive, s.sensitivityDb, (size_t) s.channel);
+    drive.prepare (amp.drive, fs, numChannels, s.drive, s.sensitivityDb, s.playingDb, (size_t) s.channel);
     artifacts.prepare (fs, numChannels, amp.artifacts, s.artifacts, s.sensitivityDb);
 
     const auto* lc = findCut (amp.mainVoice(), BandType::lowCut);
@@ -225,7 +225,7 @@ void AmpEngine::restart (const AmpSettings& s)
     contour.jumpTo (contourSwitch && s.contour);
     drivenBright.jumpTo (brightSwitch && s.bright);
     drivenContour.jumpTo (contourSwitch && s.contour);
-    drive.jumpTo (s.drive, s.sensitivityDb, (size_t) s.channel);
+    drive.jumpTo (s.drive, s.sensitivityDb, s.playingDb, (size_t) s.channel);
     artifacts.jumpTo (s.artifacts, s.sensitivityDb);
     voices.restart (inputs[(size_t) s.channel].voice, rollOffAmount (s.highCutHz, s.highCutSlope, recordedHighCutHz));
     speakers.restart ((size_t) s.speaker);
@@ -291,7 +291,7 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
     tone.setTarget (s.tone);
     artifacts.setTarget (s.artifacts, s.sensitivityDb);
     bool started = false;
-    if (drive.update (s.drive, s.sensitivityDb, (size_t) s.channel, started))
+    if (drive.update (s.drive, s.sensitivityDb, s.playingDb, (size_t) s.channel, started))
     {
         if (started)
         {

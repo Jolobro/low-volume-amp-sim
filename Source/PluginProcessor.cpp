@@ -404,6 +404,7 @@ lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const
     s.drive = value (drive) / 10.0;
     s.artifacts = value (artifacts) / 10.0;
     s.sensitivityDb = sensitivityParam->load();
+    s.playingDb = 0.5 * std::round (2.0 * playingDb.load()); // in steps, so that Drive isn't following it all the time
     s.lowCutHz = value (lowCutFreq);
     s.lowCutSlope = slopeFromIndex (value (lowCutSlope));
     s.highCutHz = value (highCutFreq);
@@ -425,6 +426,7 @@ void LowVolumeAmpSimProcessor::readAllSettings() noexcept
 
 void LowVolumeAmpSimProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    playingLevel.prepare (sampleRate);
     readAllSettings();
     selector.prepare (amps, sampleRate, samplesPerBlock, juce::jmax (1, getTotalNumInputChannels()), getSelectedAmp(), settings);
 }
@@ -453,6 +455,10 @@ void LowVolumeAmpSimProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 
     inputTap.push (buffer, getTotalNumInputChannels(), numSamples);
 
+    // Also with Drive at 0, so it's known by the time the knob goes up. If a project was opened meanwhile, that one's stands.
+    auto held = playingDb.load();
+    playingDb.compare_exchange_strong (held, playingLevel.process (buffer.getArrayOfReadPointers(), getTotalNumInputChannels(), numSamples, held));
+
     readAllSettings();
     selector.process (buffer.getArrayOfWritePointers(), getTotalNumInputChannels(), numSamples, getSelectedAmp(), settings);
     outputTap.push (buffer, getTotalNumInputChannels(), numSamples);
@@ -469,6 +475,7 @@ void LowVolumeAmpSimProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 void LowVolumeAmpSimProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto tree = state.copyState();
+    tree.setProperty ("playingDb", playingDb.load(), nullptr);
     for (size_t s = 0; s < numSlots; ++s)
         tree.removeChild (tree.getChildWithProperty ("id", slotId (s)), nullptr);
 
@@ -492,6 +499,10 @@ void LowVolumeAmpSimProcessor::setStateInformation (const void* data, int size)
     if (xml == nullptr || ! xml->hasTagName (state.state.getType()))
         return;
     auto tree = juce::ValueTree::fromXml (*xml);
+
+    const double playing = tree.getProperty ("playingDb", lvas::typicalPlayingDb);
+    playingDb = std::isfinite (playing) ? juce::jlimit (-80.0, 20.0, playing) : lvas::typicalPlayingDb;
+    tree.removeProperty ("playingDb", nullptr);
 
     // Moves a saved value out of the tree.
     auto take = [&tree] (const juce::String& id, float fallback)

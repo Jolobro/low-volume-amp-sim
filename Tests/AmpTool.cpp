@@ -46,8 +46,9 @@
 //       the harmonics at each setting.
 //
 //   AmpTool drivelevel AMP.json
-//       For Tools/derive_drive.py: plays a guitar through every drive chain and
-//       prints the level change that keeps its loudness the same at Drive 0 to 10.
+//       For Tools/derive_drive.py: plays a guitar through every drive chain, from
+//       quiet to hot, and prints the level change that keeps its loudness the same at
+//       Drive 0 to 10: a row for each playing level in DriveLevels.
 //
 //   AmpTool render AMP.json IN.wav OUT.wav [DRIVE]
 //       Plays a DI recording through the amp at its default settings, with Drive at
@@ -1195,6 +1196,21 @@ double loudnessDb (const std::vector<float>& x)
     return 10.0 * std::log10 (sum / (double) x.size() + 1.0e-20);
 }
 
+// What the plugin finds out about how loud the playing gets.
+double playingDbOf (const std::vector<float>& x, double fs)
+{
+    PlayingLevel level;
+    level.prepare (fs);
+    const float* chans[] = { x.data() };
+    return level.process (chans, 1, (int) x.size(), -80.0);
+}
+
+std::vector<float> scaled (std::vector<float> x, double db)
+{
+    for (auto& v : x) v *= (float) juce::Decibels::decibelsToGain (db);
+    return x;
+}
+
 std::vector<float> throughEngine (const AmpModel& amp, const AmpSettings& s, std::vector<float> x, double fs, size_t block = 480)
 {
     AmpEngine engine;
@@ -1229,21 +1245,27 @@ int runDriveLevel (const juce::File& ampFile)
 {
     auto amp = getAmp (ampFile);
     for (auto& c : amp.drive.chains)
-        c.levelDb.fill (0.0);
-    const auto dry = guitarPart (48000.0);
+        c.levels = {};
+    const auto guitar = guitarPart (48000.0);
+    const double guitarDb = playingDbOf (guitar, 48000.0);
     const auto inputs = inputsOfChains (amp);
     for (size_t c = 0; c < inputs.size(); ++c)
     {
         auto s = defaultSettings (amp);
         s.channel = inputs[c];
-        const double clean = loudnessDb (throughEngine (amp, s, dry, 48000.0));
-        std::printf ("chain %d level: 0.0", (int) c);
-        for (int knob = 1; knob <= 10; ++knob)
+        for (size_t row = 0; row < DriveLevels::numRows; ++row)
         {
-            s.drive = knob / 10.0;
-            std::printf (" %.1f", clean - loudnessDb (throughEngine (amp, s, dry, 48000.0)));
+            const auto dry = scaled (guitar, DriveLevels::playingDb (row) - guitarDb);
+            s.drive = 0.0;
+            const double clean = loudnessDb (throughEngine (amp, s, dry, 48000.0));
+            std::printf ("chain %d level: 0.0", (int) c);
+            for (int knob = 1; knob <= 10; ++knob)
+            {
+                s.drive = knob / 10.0;
+                std::printf (" %.1f", clean - loudnessDb (throughEngine (amp, s, dry, 48000.0)));
+            }
+            std::printf ("\n");
         }
-        std::printf ("\n");
     }
     return 0;
 }
@@ -1374,17 +1396,22 @@ int runDrive (const juce::File& ampFile)
             std::printf ("  aliasing at 10, %4.0f Hz: %.0f dB  %s\n", hz, h.others, verdict (h.others < (hz > 3000.0 ? -45.0 : -55.0)));
         }
 
-        // 5. Loudness across the knob, and 6. at other sample rates.
-        const double clean = loudnessDb (throughEngine (amp, s, guitar, fs));
-        double worst = 0, worstRate = 0;
-        for (int knob = 1; knob <= 20; ++knob)
+        // 5. Loudness across the knob, for a DI from quiet to hot, and 6. at other sample rates.
+        double worstRate = 0;
+        for (double peakDb : { -24.0, -12.0, -9.0, -3.0, 0.0 })
         {
+            const auto dry = scaled (guitar, peakDb + 12.0);
             auto driven = s;
-            driven.drive = knob / 20.0;
-            const auto out = throughEngine (amp, driven, guitar, fs);
-            worst = std::max (worst, std::abs (loudnessDb (out) - clean));
+            const double clean = loudnessDb (throughEngine (amp, driven, dry, fs));
+            driven.playingDb = playingDbOf (dry, fs);
+            double worst = 0;
+            for (int knob = 1; knob <= 20; knob += std::abs (peakDb + 12.0) < 0.1 ? 1 : 3)
+            {
+                driven.drive = knob / 20.0;
+                worst = std::max (worst, std::abs (loudnessDb (throughEngine (amp, driven, dry, fs)) - clean));
+            }
+            std::printf ("  loudness from 0 to 10, DI peaking at %3.0f dBFS: within %.1f dB  %s\n", peakDb, worst, verdict (worst < 1.0));
         }
-        std::printf ("  loudness from 0 to 10: within %.1f dB  %s\n", worst, verdict (worst < 1.0));
         for (double rate : { 44100.0, 96000.0 })
         {
             auto driven = flat;

@@ -18,7 +18,8 @@ struct AmpSettings
     bool contour = false; // likewise
     double drive = 0.0;         // 0 to 1. At 0 the amp is clean
     double artifacts = 0.0;     // likewise
-    double sensitivityDb = 0.0; // shifts the level Artifacts reacts to
+    double sensitivityDb = 0.0; // shifts the level Artifacts and Drive react to
+    double playingDb = typicalPlayingDb; // how loud the playing gets, for Drive to keep its loudness: not a knob, see PlayingLevel
     double lowCutHz = 80.0, highCutHz = 12000.0;
     int lowCutSlope = 0, highCutSlope = 0; // dB/oct, 0 = off
     double volume = 1.0; // Master, as a linear gain

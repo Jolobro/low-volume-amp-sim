@@ -171,7 +171,7 @@ juce::Font sans (float size, const char* style = "Medium")
 juce::Font futura (float size, const char* style) { return font ("Trebuchet MS", juce::String (style) == "Medium" ? "Regular" : style, size * 0.935f); }
 juce::Font copperplate (float size) { return font ("Georgia", "Bold", size * 0.895f, 1.18f); }
 juce::Font rounded (float size)     { return font ("Arial", "Bold", size * 0.982f); }
-juce::Font brush (float size)       { return font ("Segoe Script", "Bold", size * 0.9f, 0.8f); }
+juce::Font brush (float size)       { return font ("Segoe Script", "Bold", size, 0.8f); }
 #else
 juce::Font sans (float size, const char* style = "Medium") { return font ("Helvetica Neue", style, size); }
 juce::Font futura (float size, const char* style) { return font ("Futura", style, size); }

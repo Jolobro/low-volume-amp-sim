@@ -77,7 +77,7 @@ target_link_libraries(LowVolumeAmpSim
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
-if(NOT MSVC) # there it takes three times as long to build
+if(NOT MSVC) # there the plugin is no faster for it, and takes much longer to build
     target_link_libraries(LowVolumeAmpSim PUBLIC juce::juce_recommended_lto_flags)
 endif()
 
@@ -92,11 +92,6 @@ target_link_libraries(AmpTool
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
-
-option(AMPTOOL_LTO "Build AmpTool with whole-program optimisation, to compare its speed" OFF)
-if(AMPTOOL_LTO)
-    target_link_libraries(AmpTool PRIVATE juce::juce_recommended_lto_flags)
-endif()
 
 # ---- PluginTest: the plugin's parameters, amp switching and saving ----
 # Links the plugin's own code, so it's built with the plugin's own settings.

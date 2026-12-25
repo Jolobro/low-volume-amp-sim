@@ -182,6 +182,38 @@ int main (int argc, char** argv)
     }
     set (p, "drive", 0.0f);
     choose (twin);
+    {
+        // It finds out how loud the playing gets, whatever Drive is at, and keeps it through a rest and in the project.
+        auto play = [] (P& plugin, double level, double seconds)
+        {
+            juce::AudioBuffer<float> buffer (1, 64);
+            juce::MidiBuffer midi;
+            for (int start = 0; start < (int) (48000 * seconds); start += 64)
+            {
+                for (int i = 0; i < 64; ++i)
+                    buffer.setSample (0, i, (float) (level * std::sin (juce::MathConstants<double>::twoPi * 220.0 * (start + i) / 48000.0)));
+                plugin.processBlock (buffer, midi);
+            }
+        };
+        P r, fresh;
+        r.setPlayConfigDetails (1, 1, 48000.0, 64);
+        r.prepareToPlay (48000.0, 64);
+        auto playing = [&twin] (P& plugin) { return plugin.readSettings (twin).playingDb; };
+        check (near (playing (r), lvas::typicalPlayingDb), "starts at the typical playing level");
+        play (r, 0.0014, 5.0);
+        check (near (playing (r), lvas::typicalPlayingDb), "hiss doesn't change it");
+        play (r, 0.3548, 3.0);
+        check (std::abs (playing (r) + 12.0) < 0.6, "hot playing does");
+        play (r, 0.0, 20.0);
+        r.prepareToPlay (48000.0, 64);
+        check (std::abs (playing (r) + 12.0) < 0.6, "and it stays through a rest and a restart");
+        play (r, 0.0708, 90.0);
+        check (std::abs (playing (r) + 15.0) < 0.6, "quieter playing brings it down by 2 dB a minute");
+        juce::MemoryBlock block;
+        r.getStateInformation (block);
+        fresh.setStateInformation (block.getData(), (int) block.getSize());
+        check (near (playing (fresh), playing (r)), "and it's saved");
+    }
 
     std::cout << "Automation\n";
     onAudioThread (p, [&] { set (p, "treble", 3.0f); set (p, "amp", (float) jc); });
@@ -212,6 +244,7 @@ int main (int argc, char** argv)
     for (size_t i = 0; i < q.getAmps().size(); ++i)
         clean = clean && juce::exactlyEqual (q.readSettings (i).drive, 0.0);
     check (clean, "and every amp clean, since it knows no Drive");
+    check (near (t.playingDb, lvas::typicalPlayingDb), "and the typical playing level");
     check (near (get (q, "treble"), 6.0) && near (get (q, "mid"), 1.0) && near (get (q, "sensitivity"), 3.0) && q.isShowingEq(), "and its controls");
     check (near (q.readSettings (ac30).tone[0], 0.7) && near (q.readSettings (ac30).tone[2], 0.4) && near (q.readSettings (gk).tone[2], 0.8), "and the other amps");
 

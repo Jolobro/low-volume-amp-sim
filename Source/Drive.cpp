@@ -21,6 +21,15 @@ constexpr double dcBlockHz = 5.0;
 constexpr double maxVolts = 300.0; // more than any stage could be fed
 } // namespace
 
+double DriveLevels::at (double knob, double playingDb) const noexcept
+{
+    const double x = juce::jlimit (0.0, 10.0, knob * 10.0), y = juce::jlimit (0.0, double (numRows - 1), (playingDb - DriveLevels::playingDb (0)) / 6.0);
+    const auto column = std::min ((size_t) x, (size_t) 9), row = std::min ((size_t) y, numRows - 2);
+    auto across = [&] (const std::array<double, 11>& r) { return r[column] + (x - (double) column) * (r[column + 1] - r[column]); };
+    const double lower = across (rows[row]);
+    return lower + (y - (double) row) * (across (rows[row + 1]) - lower);
+}
+
 // ---- Reading -----------------------------------------------------------------------
 
 juce::Result parseDrive (const juce::var& json, const juce::StringArray& channelNames, DriveModel& out)
@@ -106,10 +115,17 @@ juce::Result parseDrive (const juce::var& json, const juce::StringArray& channel
 
         if (const auto* levels = c["levelDb"].getArray())
         {
-            if (levels->size() != (int) chain.levelDb.size())
-                return juce::Result::fail ("a drive chain's 'levelDb' needs 11 values");
-            for (size_t i = 0; i < chain.levelDb.size(); ++i)
-                chain.levelDb[i] = (*levels)[(int) i];
+            auto& rows = chain.levels.rows;
+            if (levels->size() != (int) rows.size())
+                return juce::Result::fail ("a drive chain's 'levelDb' needs " + juce::String (rows.size()) + " rows");
+            for (size_t r = 0; r < rows.size(); ++r)
+            {
+                const auto* row = (*levels)[(int) r].getArray();
+                if (row == nullptr || row->size() != (int) rows[r].size())
+                    return juce::Result::fail ("each row of a drive chain's 'levelDb' needs 11 values");
+                for (size_t i = 0; i < rows[r].size(); ++i)
+                    rows[r][i] = (*row)[(int) i];
+            }
         }
 
         const auto* names = c["channels"].getArray();
@@ -134,7 +150,7 @@ juce::Result parseDrive (const juce::var& json, const juce::StringArray& channel
 
 // ---- DriveStage --------------------------------------------------------------------
 
-void DriveStage::prepare (const DriveModel& model, double fs, int numChannels, double newKnob, double sensitivityDb, size_t input)
+void DriveStage::prepare (const DriveModel& model, double fs, int numChannels, double newKnob, double sensitivityDb, double playingDb, size_t input)
 {
     sampleRate = fs;
     channelCount = numChannels;
@@ -173,7 +189,7 @@ void DriveStage::prepare (const DriveModel& model, double fs, int numChannels, d
     for (const auto& c : model.chains)
     {
         Chain chain;
-        chain.levelDb = c.levelDb;
+        chain.levels = c.levels;
         std::vector<Step> undo;
         bool toneSeen = false;
         for (const auto& s : c.steps)
@@ -222,7 +238,7 @@ void DriveStage::prepare (const DriveModel& model, double fs, int numChannels, d
             chain.after.push_back (std::move (u));
         chains.push_back (std::move (chain));
     }
-    jumpTo (newKnob, sensitivityDb, input);
+    jumpTo (newKnob, sensitivityDb, playingDb, input);
 }
 
 void DriveStage::setShelf (Step& s, double zeroHz, double poleHz, double rate) noexcept
@@ -246,19 +262,22 @@ void DriveStage::restartChain (size_t chain) noexcept
     second->reset();
     knob = knobA = knobTarget;
     inputVolts = inputTarget;
+    playing = playingTarget;
     setKnob (true);
 }
 
-void DriveStage::jumpTo (double newKnob, double sensitivityDb, size_t input) noexcept
+void DriveStage::jumpTo (double newKnob, double sensitivityDb, double playingDb, size_t input) noexcept
 {
     knobTarget = newKnob;
+    playingTarget = playingDb;
     inputTarget = driveFullScaleVolts * juce::Decibels::decibelsToGain (sensitivityDb);
     restartChain (chainOf[input]);
     mix.setCurrentAndTargetValue (newKnob > 0.0 ? 1.0 : 0.0);
 }
 
-bool DriveStage::update (double newKnob, double sensitivityDb, size_t input, bool& started) noexcept
+bool DriveStage::update (double newKnob, double sensitivityDb, double playingDb, size_t input, bool& started) noexcept
 {
+    playingTarget = playingDb;
     started = false;
     const bool wanted = newKnob > 0.0, silent = ! mix.isSmoothing() && juce::exactlyEqual (mix.getCurrentValue(), 0.0);
     inputTarget = driveFullScaleVolts * juce::Decibels::decibelsToGain (sensitivityDb);
@@ -313,10 +332,8 @@ void DriveStage::setKnob (bool jump) noexcept
                 s.level = s.target;
         }
 
-    const double place = juce::jlimit (0.0, 10.0, knob * 10.0);
-    const auto i = std::min ((size_t) place, (size_t) 9);
-    const double db = chain.levelDb[i] + (place - (double) i) * (chain.levelDb[i + 1] - chain.levelDb[i]);
-    outputTarget = juce::Decibels::decibelsToGain (db) / whole;
+    const double sensitivityDb = juce::Decibels::gainToDecibels (inputVolts / driveFullScaleVolts);
+    outputTarget = juce::Decibels::decibelsToGain (chain.levels.at (knob, playing + sensitivityDb)) / whole;
     if (jump)
         outputLevel = outputTarget;
 }
@@ -421,7 +438,7 @@ void DriveStage::run (std::vector<Step>& steps, Oversampler& oversampler, float*
 
 int DriveStage::advance (int remaining) noexcept
 {
-    const bool moving = ! juce::exactlyEqual (knob, knobTarget) || ! juce::exactlyEqual (inputVolts, inputTarget);
+    const bool moving = ! juce::exactlyEqual (knob, knobTarget) || ! juce::exactlyEqual (inputVolts, inputTarget) || ! juce::exactlyEqual (playing, playingTarget);
     if (! moving)
         return juce::jmin (remaining, maxBlock);
 
@@ -432,6 +449,9 @@ int DriveStage::advance (int remaining) noexcept
     inputVolts += knobCoeff * (inputTarget - inputVolts);
     if (std::abs (inputTarget - inputVolts) < 1.0e-5 * inputTarget)
         inputVolts = inputTarget;
+    playing += knobCoeff * (playingTarget - playing);
+    if (std::abs (playingTarget - playing) < 1.0e-4)
+        playing = playingTarget;
     setKnob (false);
     return juce::jmin (remaining, updateInterval);
 }
