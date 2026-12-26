@@ -183,9 +183,11 @@ int main (int argc, char** argv)
     set (p, "drive", 0.0f);
     choose (twin);
     {
-        // It finds out how loud the playing gets, whatever Drive is at, and keeps it through a rest and in the project.
-        auto play = [] (P& plugin, double level, double seconds)
+        // It finds out how loud the playing gets, whatever Drive is at, and holds on to it. These are steady notes, which read
+        // 1.5 dB more than their level: AmpTool playing tries it with guitar parts.
+        auto play = [] (P& plugin, double levelDb, double seconds)
         {
+            const double level = std::sqrt (2.0) * juce::Decibels::decibelsToGain (levelDb, -200.0);
             juce::AudioBuffer<float> buffer (1, 64);
             juce::MidiBuffer midi;
             for (int start = 0; start < (int) (48000 * seconds); start += 64)
@@ -195,24 +197,53 @@ int main (int argc, char** argv)
                 plugin.processBlock (buffer, midi);
             }
         };
-        P r, fresh;
-        r.setPlayConfigDetails (1, 1, 48000.0, 64);
-        r.prepareToPlay (48000.0, 64);
+        auto fresh = []
+        {
+            auto plugin = std::make_unique<P>();
+            plugin->setPlayConfigDetails (1, 1, 48000.0, 64);
+            plugin->prepareToPlay (48000.0, 64);
+            return plugin;
+        };
         auto playing = [&twin] (P& plugin) { return plugin.readSettings (twin).playingDb; };
-        check (near (playing (r), lvas::typicalPlayingDb), "starts at the typical playing level");
-        play (r, 0.0014, 5.0);
-        check (near (playing (r), lvas::typicalPlayingDb), "hiss doesn't change it");
-        play (r, 0.3548, 3.0);
-        check (std::abs (playing (r) + 12.0) < 0.6, "hot playing does");
-        play (r, 0.0, 20.0);
-        r.prepareToPlay (48000.0, 64);
-        check (std::abs (playing (r) + 12.0) < 0.6, "and it stays through a rest and a restart");
-        play (r, 0.0708, 90.0);
-        check (std::abs (playing (r) + 15.0) < 0.6, "quieter playing brings it down by 2 dB a minute");
+        auto isAbout = [&playing] (P& plugin, double levelDb, double within = 0.3) { return std::abs (playing (plugin) - levelDb) < within; };
+
+        const auto a = fresh(), quiet = fresh(), saved = fresh();
+        check (near (playing (*a), lvas::typicalPlayingDb), "starts at the typical playing level");
+        play (*a, -60.0, 5.0);
+        check (near (playing (*a), lvas::typicalPlayingDb), "hiss doesn't change it");
+        set (*quiet, "sensitivity", 12.0f);
+        play (*quiet, -200.0, 0.1);
+        check (isAbout (*quiet, lvas::typicalPlayingDb - 12.0), "Sensitivity says what to expect until something's been heard");
+        play (*quiet, -34.0, 15.0);
+        set (*quiet, "sensitivity", 0.0f);
+        play (*quiet, -34.0, 1.0);
+        check (isAbout (*quiet, -32.5), "but not after that");
+        const auto soft = fresh();
+        play (*soft, -36.0, 15.0);
+        check (isAbout (*soft, -34.5), "a quiet guitar is known within 15 s");
+        play (*a, -12.0, 4.0);
+        check (isAbout (*a, -10.5), "a hot one within 4 s");
+
+        play (*a, -12.0, 20.0);
+        play (*a, -200.0, 20.0);
+        a->prepareToPlay (48000.0, 64);
+        check (isAbout (*a, -10.5), "it stays through a rest and a restart");
+        play (*a, -24.0, 60.0);
+        check (isAbout (*a, -12.5), "quieter playing brings it down by only 2 dB a minute");
+        play (*a, 0.0, 0.06);
+        play (*a, -200.0, 5.0);
+        check (isAbout (*a, -12.5, 1.5), "plugging in a cable hardly changes it");
+
         juce::MemoryBlock block;
-        r.getStateInformation (block);
-        fresh.setStateInformation (block.getData(), (int) block.getSize());
-        check (near (playing (fresh), playing (r)), "and it's saved");
+        a->getStateInformation (block);
+        saved->setStateInformation (block.getData(), (int) block.getSize());
+        check (near (playing (*saved), playing (*a)), "it's saved");
+        for (auto* plugin : { a.get(), saved.get() })
+            play (*plugin, -30.0, 10.0);
+        check (near (playing (*saved), playing (*a)), "and so is how sure it is");
+        for (auto* plugin : { a.get(), soft.get() })
+            play (*plugin, -6.0, 6.0);
+        check (isAbout (*a, -4.5) && isAbout (*soft, -4.5), "a few seconds of something much louder do change it");
     }
 
     std::cout << "Automation\n";

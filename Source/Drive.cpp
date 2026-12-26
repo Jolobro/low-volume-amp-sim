@@ -24,8 +24,12 @@ constexpr double maxVolts = 300.0; // more than any stage could be fed
 double DriveLevels::at (double knob, double playingDb) const noexcept
 {
     const double x = juce::jlimit (0.0, 10.0, knob * 10.0), y = juce::jlimit (0.0, double (numRows - 1), (playingDb - DriveLevels::playingDb (0)) / 6.0);
-    const auto column = std::min ((size_t) x, (size_t) 9), row = std::min ((size_t) y, numRows - 2);
-    auto across = [&] (const std::array<double, 11>& r) { return r[column] + (x - (double) column) * (r[column + 1] - r[column]); };
+    const auto row = std::min ((size_t) y, numRows - 2);
+    size_t column = 0;
+    while (column + 2 < knobs.size() && x >= knobs[column + 1])
+        ++column;
+    const double along = (x - knobs[column]) / (knobs[column + 1] - knobs[column]);
+    auto across = [&] (const std::array<double, knobs.size()>& r) { return r[column] + along * (r[column + 1] - r[column]); };
     const double lower = across (rows[row]);
     return lower + (y - (double) row) * (across (rows[row + 1]) - lower);
 }
@@ -122,7 +126,7 @@ juce::Result parseDrive (const juce::var& json, const juce::StringArray& channel
             {
                 const auto* row = (*levels)[(int) r].getArray();
                 if (row == nullptr || row->size() != (int) rows[r].size())
-                    return juce::Result::fail ("each row of a drive chain's 'levelDb' needs 11 values");
+                    return juce::Result::fail ("each row of a drive chain's 'levelDb' needs " + juce::String (rows[r].size()) + " values");
                 for (size_t i = 0; i < rows[r].size(); ++i)
                     rows[r][i] = (*row)[(int) i];
             }
@@ -277,7 +281,8 @@ void DriveStage::jumpTo (double newKnob, double sensitivityDb, double playingDb,
 
 bool DriveStage::update (double newKnob, double sensitivityDb, double playingDb, size_t input, bool& started) noexcept
 {
-    playingTarget = playingDb;
+    if (std::abs (playingDb - playingTarget) >= 0.5) // in steps, so that it isn't on the move all the time
+        playingTarget = playingDb;
     started = false;
     const bool wanted = newKnob > 0.0, silent = ! mix.isSmoothing() && juce::exactlyEqual (mix.getCurrentValue(), 0.0);
     inputTarget = driveFullScaleVolts * juce::Decibels::decibelsToGain (sensitivityDb);

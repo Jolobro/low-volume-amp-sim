@@ -34,7 +34,7 @@ jobs:
           cmake --build build --config Release --parallel
 
       - name: Test
-        run: ctest --test-dir build -C Release -j 4 --no-tests=error --output-on-failure -E '^(tone|artifacts|rolloff|channels|speakers)\.'
+        run: ctest --test-dir build -C Release -j 4 --no-tests=error --output-on-failure -E '^(tone|speakers)\.'
 
       # These have a CPU limit, and running side by side slows them down, so any that fail get
       # a second go alone. By name: ctest's own --rerun-failed picks the wrong ones after -R.
@@ -46,12 +46,12 @@ jobs:
           echo "Again, alone: $failed"
           ctest --test-dir build -C Release --no-tests=error --output-on-failure -R "^($failed)\$"
 
-      # Some amps are still being voiced and miss these checks on the Mac too, so they're
-      # only reported. Move a check up into Test once every amp passes it.
-      - name: Test the voicing (reported only)
+      # A few speakers miss these by a little on the Mac too, which PLAN.md accepts as known
+      # limits, so they're only reported.
+      - name: Test the speakers (reported only)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
-        run: ctest --test-dir build -C Release -j 4 --output-on-failure -R '^(artifacts|rolloff|channels|speakers)\.'
+        run: ctest --test-dir build -C Release -j 4 --output-on-failure -R '^speakers\.'
 
       # What auval is to the Audio Unit.
       - name: Validate the VST3

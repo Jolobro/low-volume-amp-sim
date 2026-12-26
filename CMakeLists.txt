@@ -106,6 +106,7 @@ endif()
 # ---- Tests: "ctest --test-dir build -C Release -j 6" runs every check, named CHECK.AMP ----
 enable_testing()
 add_test(NAME plugin COMMAND PluginTest)
+add_test(NAME playing COMMAND AmpTool playing)
 add_test(NAME engine COMMAND AmpTool engine ${AMP_FILES})
 foreach(check test cuts tone artifacts drive rolloff vibrato channels speakers cabinet)
     foreach(amp ${AMP_FILES})

@@ -307,7 +307,7 @@ def main():
         report = job.stdout
         rows = {}
         for chain, row in re.findall(r"^ *chain (\d+) level: (.*)$", report, re.M):
-            rows.setdefault(int(chain), []).append([float(v) for v in row.split()])
+            rows.setdefault(int(chain), []).append([float(v) + 0.0 for v in row.split()])  # -0.0 becomes 0.0
         path = os.path.join(HERE, "..", "Amps", f"{name}.json")
         amp = json.load(open(path, encoding="utf-8"))
         if job.returncode or len(rows) != len(amp["drive"]["chains"]):

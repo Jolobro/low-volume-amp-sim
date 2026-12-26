@@ -37,15 +37,18 @@ struct DriveStep
     bool changeOnly = false;
 };
 
-// The level changes that keep the loudness the same at Drive 0, 1 ... 10. A row for each of several playing levels, 6 dB
+// The level changes that keep the loudness the same as Drive goes up. A row for each of several playing levels, 6 dB
 // apart with the typical one in the middle, since louder playing has more to lose.
 struct DriveLevels
 {
+    // Where on the knob, 0 to 10. They're closer together at the bottom, where a hot guitar starts to distort all at once.
+    // The first is for just above 0, since at 0 the amp is clean.
+    static constexpr std::array<double, 16> knobs { 0.0, 0.2, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0 };
     static constexpr size_t numRows = 7;
     static constexpr double playingDb (size_t row) noexcept { return typicalPlayingDb + 6.0 * ((double) row - 3.0); }
     double at (double knob, double playingDb) const noexcept; // knob: 0 to 1
 
-    std::array<std::array<double, 11>, numRows> rows {};
+    std::array<std::array<double, knobs.size()>, numRows> rows {};
 };
 
 struct DriveChain

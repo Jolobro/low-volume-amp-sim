@@ -46,9 +46,15 @@
 //       the harmonics at each setting.
 //
 //   AmpTool drivelevel AMP.json
-//       For Tools/derive_drive.py: plays a guitar through every drive chain, from
-//       quiet to hot, and prints the level change that keeps its loudness the same at
-//       Drive 0 to 10: a row for each playing level in DriveLevels.
+//       For Tools/derive_drive.py: plays chords, lead notes and palm mutes through
+//       every drive chain, from quiet to hot, and prints the level change that keeps
+//       their loudness the same, on average: a row for each playing level in
+//       DriveLevels, with a value for each of its places on the knob.
+//
+//   AmpTool playing
+//       Checks how the plugin finds out how loud the playing gets, which Drive goes by:
+//       that it knows a hot or a quiet guitar within seconds, and that neither a soft
+//       verse nor plugging in a cable misleads it.
 //
 //   AmpTool render AMP.json IN.wav OUT.wav [DRIVE]
 //       Plays a DI recording through the amp at its default settings, with Drive at
@@ -157,7 +163,7 @@ struct ErrorStats { double maxDb = 0, atHz = 0, rmsDb = 0; };
 
 // Compare a measured spectrum (FFT bins) with a reference function of Hz.
 template <typename Ref>
-ErrorStats compareSpectrum (const std::vector<double>& specDb, double fs, int order, Ref&& refDb)
+ErrorStats compareSpectrum (const std::vector<double>& specDb, double fs, int order, Ref&& refDb, double floorDb = -200.0)
 {
     ErrorStats e;
     double sum = 0;
@@ -168,7 +174,9 @@ ErrorStats compareSpectrum (const std::vector<double>& specDb, double fs, int or
         const double hz = double (i) * binHz;
         if (hz < testLowHz || hz > testHighHz)
             continue;
-        const double err = specDb[i] - refDb (hz);
+        const double wanted = refDb (hz), err = specDb[i] - wanted;
+        if (wanted < floorDb)
+            continue;
         sum += err * err;
         ++n;
         if (std::abs (err) > std::abs (e.maxDb)) { e.maxDb = err; e.atHz = hz; }
@@ -1184,6 +1192,41 @@ std::vector<float> guitarPart (double fs)
     return x;
 }
 
+// Several ways to play, to level Drive by. It treats them differently: an amp that keeps the bass out of its distortion and
+// puts it back afterwards makes low notes louder and high ones quieter, and only what rings gains from the sustain.
+// share: how much each counts for. These come closest to what 96 real performances (loops that come with Logic) do on every amp:
+// most have few palm mutes and plenty of single notes.
+struct WayToPlay { const char* name; double share; std::vector<float> audio; };
+std::vector<WayToPlay> waysToPlay (double fs)
+{
+    // pick: how much further the front of a note stands out.
+    auto part = [fs] (const std::vector<std::vector<double>>& strums, double apart, double length, double pick)
+    {
+        std::vector<float> x ((size_t) (1.6 * fs), 0.0f);
+        for (int k = 0; k * apart < 1.55; ++k)
+        {
+            double at = k * apart;
+            for (double hz : strums[(size_t) k % strums.size()])
+            {
+                const auto note = pluck (hz, -20.0, fs, length);
+                const auto start = (size_t) (at * fs);
+                for (size_t i = 0; i < note.size() && start + i < x.size(); ++i)
+                {
+                    const double t = double (i) / fs;
+                    x[start + i] += note[i] * (float) ((1.0 + pick * std::exp (-t / 0.006)) * std::min (1.0, (length - t) / 0.02));
+                }
+                at += 0.01;
+            }
+        }
+        return x;
+    };
+    return { { "ringing chords", 0.2, part ({ { 98.0, 123.47, 146.83, 196.0, 246.94, 392.0 }, { 130.81, 164.81, 196.0, 261.63, 329.63 } }, 0.8, 0.78, 0.0) },
+             { "picked chords", 0.2, part ({ { 110.0, 164.81, 220.0, 261.63 }, { 146.83, 220.0, 293.66, 349.23 } }, 0.4, 0.38, 1.5) },
+             { "short notes", 0.2, part ({ { 293.66 }, { 349.23 }, { 392.0 }, { 523.25 } }, 0.4, 0.24, 0.3) },
+             { "lead", 0.3, part ({ { 392.0 }, { 440.0 }, { 523.25 }, { 698.46 }, { 587.33 }, { 523.25 } }, 0.27, 0.29, 0.3) },
+             { "palm mutes", 0.1, part ({ { 98.0, 146.83 }, { 98.0, 146.83 }, { 87.31, 130.81 } }, 0.2, 0.13, 1.0) } };
+}
+
 // Loudness as broadcasters measure it (ITU-R BS.1770, without its gates), at 48 kHz.
 double loudnessDb (const std::vector<float>& x)
 {
@@ -1196,13 +1239,17 @@ double loudnessDb (const std::vector<float>& x)
     return 10.0 * std::log10 (sum / (double) x.size() + 1.0e-20);
 }
 
-// What the plugin finds out about how loud the playing gets.
+// How loud the playing gets: the loudest it is over about 0.4 s. The plugin finds this out by itself, given time (see runPlaying).
 double playingDbOf (const std::vector<float>& x, double fs)
 {
-    PlayingLevel level;
-    level.prepare (fs);
-    const float* chans[] = { x.data() };
-    return level.process (chans, 1, (int) x.size(), -80.0);
+    const double coeff = 1.0 - std::exp (-1.0 / (0.4 * fs));
+    double power = 0, loudest = 0;
+    for (auto v : x)
+    {
+        power += coeff * (juce::square ((double) v) - power);
+        loudest = std::max (loudest, power);
+    }
+    return 10.0 * std::log10 (loudest + 1.0e-12);
 }
 
 std::vector<float> scaled (std::vector<float> x, double db)
@@ -1241,13 +1288,100 @@ std::vector<int> inputsOfChains (const AmpModel& amp)
     return inputs;
 }
 
+// Plays guitar parts at the follower that tells Drive how loud the playing gets, with the things that could mislead it.
+int runPlaying()
+{
+    constexpr double fs = 48000.0;
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    auto parts = waysToPlay (fs);
+    parts.push_back ({ "a bit of each", 1.0, guitarPart (fs) });
+    for (auto& p : parts)
+        p.audio = scaled (p.audio, typicalPlayingDb - playingDbOf (p.audio, fs));
+
+    // A scene is played by a new plugin. Its error is how far off the typical level it is at the end, where the part really is.
+    struct Scene
+    {
+        const std::vector<float>& part;
+        PlayingLevel level;
+        Playing known;
+        size_t at = 0;
+
+        void play (double shiftDb, double seconds)
+        {
+            const auto gain = (float) juce::Decibels::decibelsToGain (shiftDb);
+            hear (seconds, [&] (size_t) { return gain * part[at++ % part.size()]; });
+        }
+        // A cable being plugged in, a hum from touching it, or silence.
+        void noise (double top, double seconds, double hz)
+        {
+            hear (seconds, [&] (size_t i) { return (float) (top * std::cos (juce::MathConstants<double>::twoPi * hz * double (i) / 48000.0)); });
+            hear (3.0, [] (size_t) { return 0.0f; });
+        }
+        void hear (double seconds, const std::function<float (size_t)>& sample)
+        {
+            std::vector<float> x ((size_t) (seconds * 48000.0));
+            for (size_t i = 0; i < x.size(); ++i) x[i] = sample (i);
+            for (size_t start = 0; start < x.size(); start += 512)
+            {
+                const float* chans[] = { x.data() + start };
+                known = level.process (chans, 1, (int) std::min<size_t> (512, x.size() - start), known);
+            }
+        }
+    };
+    struct Case { const char* what; std::function<void (Scene&)> act; double lowest, highest; };
+    const Case cases[] {
+        { "a usual guitar, after 30 s", [] (Scene& s) { s.play (0, 30); }, -3.0, 3.0 },
+        { "after 3 minutes", [] (Scene& s) { s.play (0, 180); }, -3.0, 3.0 },
+        { "one 12 dB hotter, after 8 s", [] (Scene& s) { s.known.db -= 12.0f; s.play (0, 8); }, -3.0, 3.0 },
+        { "one 9 dB quieter, after 15 s", [] (Scene& s) { s.known.db += 9.0f; s.play (0, 15); }, -3.0, 3.0 },
+        { "30 s of quiet playing, then 10 s at full level", [] (Scene& s) { s.play (-12, 30); s.play (0, 10); }, -3.0, 3.0 },
+        { "30 s of a pedal's hum, then 10 s of playing", [] (Scene& s) { s.noise (0.0095, 30, 100); s.play (0, 10); }, -3.0, 3.0 },
+        { "plugging in a cable, then 5 s", [] (Scene& s) { s.noise (1.0, 0.05, 0); s.play (0, 5); }, -3.0, 3.0 },
+        { "a minute, then plugging in a cable", [] (Scene& s) { s.play (0, 60); s.noise (1.0, 0.05, 0); }, -3.0, 4.0 },
+        { "a minute, then a loud hum for 1 s, then 10 s", [] (Scene& s) { s.play (0, 60); s.noise (0.5, 1, 60); s.play (0, 10); }, -3.0, 4.0 },
+        { "a minute, then 45 s that are 8 dB softer", [] (Scene& s) { s.play (0, 60); s.play (-8, 45); }, -4.0, 3.0 },
+        { "a minute, then 60 s with the guitar turned down 15 dB", [] (Scene& s) { s.play (0, 60); s.play (-15, 60); }, -4.0, 3.0 } };
+    for (const auto& c : cases)
+    {
+        double low = 100, high = -100;
+        for (const auto& p : parts)
+        {
+            Scene s { p.audio, {}, {}, 0 };
+            s.level.prepare (fs);
+            c.act (s);
+            low = std::min (low, s.known.db - typicalPlayingDb);
+            high = std::max (high, s.known.db - typicalPlayingDb);
+        }
+        std::printf ("  %-55s %+5.1f to %+.1f dB from how loud it gets  %s\n", c.what, low, high, verdict (low > c.lowest && high < c.highest));
+    }
+
+    // The host's block size makes no difference, so a bounce goes like playing did.
+    Playing bySize[2];
+    for (int i = 0; i < 2; ++i)
+    {
+        PlayingLevel level;
+        level.prepare (fs);
+        const auto& x = parts.back().audio;
+        const size_t block = i == 0 ? 37 : 2048;
+        for (size_t start = 0; start < x.size(); start += block)
+        {
+            const float* chans[] = { x.data() + start };
+            bySize[i] = level.process (chans, 1, (int) std::min (block, x.size() - start), bySize[i]);
+        }
+    }
+    std::printf ("  blocks of 37 and of 2048: the same  %s\n", verdict (juce::exactlyEqual (bySize[0].db, bySize[1].db) && juce::exactlyEqual (bySize[0].heard, bySize[1].heard)));
+
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
 int runDriveLevel (const juce::File& ampFile)
 {
     auto amp = getAmp (ampFile);
     for (auto& c : amp.drive.chains)
         c.levels = {};
-    const auto guitar = guitarPart (48000.0);
-    const double guitarDb = playingDbOf (guitar, 48000.0);
+    const auto ways = waysToPlay (48000.0);
     const auto inputs = inputsOfChains (amp);
     for (size_t c = 0; c < inputs.size(); ++c)
     {
@@ -1255,15 +1389,21 @@ int runDriveLevel (const juce::File& ampFile)
         s.channel = inputs[c];
         for (size_t row = 0; row < DriveLevels::numRows; ++row)
         {
-            const auto dry = scaled (guitar, DriveLevels::playingDb (row) - guitarDb);
-            s.drive = 0.0;
-            const double clean = loudnessDb (throughEngine (amp, s, dry, 48000.0));
-            std::printf ("chain %d level: 0.0", (int) c);
-            for (int knob = 1; knob <= 10; ++knob)
+            std::array<double, DriveLevels::knobs.size()> change {};
+            for (const auto& way : ways)
             {
-                s.drive = knob / 10.0;
-                std::printf (" %.1f", clean - loudnessDb (throughEngine (amp, s, dry, 48000.0)));
+                const auto dry = scaled (way.audio, DriveLevels::playingDb (row) - playingDbOf (way.audio, 48000.0));
+                s.drive = 0.0;
+                const double clean = loudnessDb (throughEngine (amp, s, dry, 48000.0));
+                for (size_t k = 0; k < change.size(); ++k)
+                {
+                    s.drive = std::max (0.01, DriveLevels::knobs[k]) / 10.0; // the first is for just above 0
+                    change[k] += way.share * (clean - loudnessDb (throughEngine (amp, s, dry, 48000.0)));
+                }
             }
+            std::printf ("chain %d level:", (int) c);
+            for (double db : change)
+                std::printf (" %.1f", db);
             std::printf ("\n");
         }
     }
@@ -1396,22 +1536,43 @@ int runDrive (const juce::File& ampFile)
             std::printf ("  aliasing at 10, %4.0f Hz: %.0f dB  %s\n", hz, h.others, verdict (h.others < (hz > 3000.0 ? -45.0 : -55.0)));
         }
 
-        // 5. Loudness across the knob, for a DI from quiet to hot, and 6. at other sample rates.
+        // 5. Loudness across the knob, from quiet playing to hot: on average over the ways to play, and how far apart those
+        // are. Then 6. at other sample rates.
         double worstRate = 0;
-        for (double peakDb : { -24.0, -12.0, -9.0, -3.0, 0.0 })
+        const auto ways = waysToPlay (fs);
+        std::vector<double> furthest (ways.size(), 0.0);
+        for (double playingDb : { -9.0, 0.0, 3.0, 9.0, 15.0 }) // from the typical level, a DI that peaks at about -12 dBFS
         {
-            const auto dry = scaled (guitar, peakDb + 12.0);
-            auto driven = s;
-            const double clean = loudnessDb (throughEngine (amp, driven, dry, fs));
-            driven.playingDb = playingDbOf (dry, fs);
             double worst = 0;
-            for (int knob = 1; knob <= 20; knob += std::abs (peakDb + 12.0) < 0.1 ? 1 : 3)
+            std::vector<std::vector<float>> dry;
+            std::vector<double> clean;
+            auto driven = s;
+            for (const auto& way : ways)
             {
-                driven.drive = knob / 20.0;
-                worst = std::max (worst, std::abs (loudnessDb (throughEngine (amp, driven, dry, fs)) - clean));
+                dry.push_back (scaled (way.audio, typicalPlayingDb + playingDb - playingDbOf (way.audio, fs)));
+                clean.push_back (loudnessDb (throughEngine (amp, s, dry.back(), fs)));
             }
-            std::printf ("  loudness from 0 to 10, DI peaking at %3.0f dBFS: within %.1f dB  %s\n", peakDb, worst, verdict (worst < 1.0));
+            driven.playingDb = typicalPlayingDb + playingDb;
+            // Halfway between the places on the knob that the table has, where it's furthest off. So are most of the playing levels.
+            for (double knob : std::abs (playingDb) < 0.1 ? std::vector<double> { 0.1, 0.35, 0.75, 1.75, 2.75, 3.75, 5.5, 7.5, 9.5 } : std::vector<double> { 0.1, 0.35, 0.75, 2.25, 4.5, 8.5 })
+            {
+                driven.drive = knob / 10.0;
+                double average = 0;
+                for (size_t w = 0; w < ways.size(); ++w)
+                {
+                    const double change = loudnessDb (throughEngine (amp, driven, dry[w], fs)) - clean[w];
+                    average += ways[w].share * change;
+                    if (std::abs (change) > std::abs (furthest[w]))
+                        furthest[w] = change;
+                }
+                worst = std::max (worst, std::abs (average));
+            }
+            std::printf ("  loudness from 0 to 10, playing %+3.0f dB from typical: within %.1f dB  %s\n", playingDb, worst, verdict (worst < 1.0));
         }
+        std::printf ("  furthest from it:");
+        for (size_t w = 0; w < ways.size(); ++w)
+            std::printf ("%s %s %+.1f", w > 0 ? "," : "", ways[w].name, furthest[w]);
+        std::printf (" dB\n");
         for (double rate : { 44100.0, 96000.0 })
         {
             auto driven = flat;
@@ -1806,7 +1967,8 @@ int runChannels (const juce::File& ampFile)
         std::printf ("  clicks   %3.0f Hz sine: switching channels %.2fx the sine's own  %s\n", toneHz, ratio, verdict (ratio < 2.0));
     }
 
-    // Each channel through the engine plays its own voice, about as loud as the first.
+    // Each channel through the engine plays its own voice, about as loud as the first. The vibrato one also goes through the
+    // vibrato's circuit, which takes away some bass whatever the effect is doing.
     std::vector<float> riff;
     for (double f0 : { 82.4, 110.0, 146.8, 196.0, 246.9, 329.6, 440.0, 659.3 })
     {
@@ -1822,8 +1984,11 @@ int runChannels (const juce::File& ampFile)
         std::vector<float> impulse (size_t (1 << order), 0.0f);
         impulse[0] = 1.0f;
         const auto& voice = amp.voices[amp.channels[c].voice];
-        const auto e = compareSpectrum (spectrumDb (play (impulse, [s] (double) { return s; }), order), fs, order,
-                                        [&] (double hz) { return analogMagnitudeDb (voice, hz); });
+        auto still = s;
+        still.vibrato.mode = VibratoMode::off;
+        const auto circuit = VibratoStage::designHighPass (fs);
+        const auto e = compareSpectrum (spectrumDb (play (impulse, [still] (double) { return still; }), order), fs, order,
+                                        [&] (double hz) { return analogMagnitudeDb (voice, hz) + (amp.channels[c].vibrato ? digitalMagnitudeDb ({ circuit }, hz, fs) : 0.0); });
         double sum = 0;
         for (auto v : play (riff, [s] (double) { return s; })) sum += double (v) * v;
         const double level = 10.0 * std::log10 (sum / double (riff.size()));
@@ -2050,7 +2215,8 @@ int runRollOff (const juce::File& ampFile)
             x[48000] = 1.0f;
             auto y = play (x, [&] (double t) { auto at = s; if (t < 0.1) { at.highCutHz = recorded.highCutHz; at.highCutSlope = recorded.highCutSlope; } return at; });
             y.erase (y.begin(), y.begin() + 48000);
-            const auto e = compareSpectrum (spectrumDb (y, order), fs, order, [&] (double f) { return digitalMagnitudeDb (curve, f, fs) + voice.outputGainDb; });
+            // Down to -60 dB: with the steepest cut the top octave is 85 dB down, where the audio's own rounding is bigger than the limit.
+            const auto e = compareSpectrum (spectrumDb (y, order), fs, order, [&] (double f) { return digitalMagnitudeDb (curve, f, fs) + voice.outputGainDb; }, -60.0);
             std::printf ("  %-8s High Cut %5.0f Hz %2d dB/oct:", amp.channels[c].name.toRawUTF8(), hz, slope);
             for (double f : { 1000.0, 2500.0, 5000.0, 7000.0, 10000.0, 14000.0 })
                 std::printf ("  %.1fk %+5.1f", f / 1000.0, digitalMagnitudeDb (curve, f, fs));
@@ -2283,6 +2449,7 @@ int runRender (const juce::File& ampFile, const juce::File& in, const juce::File
 
     auto settings = defaultSettings (amp);
     settings.drive = drive;
+    settings.playingDb = playingDbOf ({ x.begin(), x.end() }, fs); // as the plugin would once it knows the guitar
     AmpEngine engine;
     engine.prepare (amp, fs, 1, settings);
     for (int start = 0; start < buf.getNumSamples(); start += 512)
@@ -2489,6 +2656,7 @@ int main (int argc, char** argv)
         if (args[0] == "artifacts" && args.size() == 2) return runArtifacts (file (args[1]));
         if (args[0] == "drive" && args.size() == 2) return runDrive (file (args[1]));
         if (args[0] == "drivelevel" && args.size() == 2) return runDriveLevel (file (args[1]));
+        if (args[0] == "playing" && args.size() == 1) return runPlaying();
         if (args[0] == "vibrato" && args.size() == 2) return runVibrato (file (args[1]));
         if (args[0] == "channels" && args.size() == 2) return runChannels (file (args[1]));
         if (args[0] == "cabinet" && args.size() == 2) return runCabinet (file (args[1]));
@@ -2511,6 +2679,6 @@ int main (int argc, char** argv)
 
     std::fprintf (stderr, "usage:\n  AmpTool test AMP.json\n  AmpTool reduce AMP.json VOICE MAX_BANDS\n"
                           "  AmpTool impulse OUT.wav SAMPLE_RATE\n  AmpTool compare BOUNCE.wav AMP.json VOICE\n"
-                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool vibrato AMP.json\n  AmpTool channels AMP.json\n  AmpTool speakers AMP.json\n  AmpTool cabinet AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool render AMP.json IN.wav OUT.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
+                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool drive AMP.json\n  AmpTool playing\n  AmpTool vibrato AMP.json\n  AmpTool channels AMP.json\n  AmpTool speakers AMP.json\n  AmpTool cabinet AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool render AMP.json IN.wav OUT.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
     return 2;
 }

@@ -404,7 +404,7 @@ lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const
     s.drive = value (drive) / 10.0;
     s.artifacts = value (artifacts) / 10.0;
     s.sensitivityDb = sensitivityParam->load();
-    s.playingDb = 0.5 * std::round (2.0 * playingDb.load()); // in steps, so that Drive isn't following it all the time
+    s.playingDb = playing.load().db;
     s.lowCutHz = value (lowCutFreq);
     s.lowCutSlope = slopeFromIndex (value (lowCutSlope));
     s.highCutHz = value (highCutFreq);
@@ -455,9 +455,12 @@ void LowVolumeAmpSimProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 
     inputTap.push (buffer, getTotalNumInputChannels(), numSamples);
 
-    // Also with Drive at 0, so it's known by the time the knob goes up. If a project was opened meanwhile, that one's stands.
-    auto held = playingDb.load();
-    playingDb.compare_exchange_strong (held, playingLevel.process (buffer.getArrayOfReadPointers(), getTotalNumInputChannels(), numSamples, held));
+    // Also with Drive at 0, so it's known by the time the knob goes up. Until something's been heard, Sensitivity is the best
+    // clue: it's there to make up for a guitar that's quieter or hotter than usual. If a project was opened meanwhile, that one's stands.
+    auto known = playing.load(), start = known;
+    if (start.heard <= 0.0f)
+        start.db = (float) lvas::typicalPlayingDb - sensitivityParam->load();
+    playing.compare_exchange_strong (known, playingLevel.process (buffer.getArrayOfReadPointers(), getTotalNumInputChannels(), numSamples, start));
 
     readAllSettings();
     selector.process (buffer.getArrayOfWritePointers(), getTotalNumInputChannels(), numSamples, getSelectedAmp(), settings);
@@ -475,7 +478,9 @@ void LowVolumeAmpSimProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 void LowVolumeAmpSimProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto tree = state.copyState();
-    tree.setProperty ("playingDb", playingDb.load(), nullptr);
+    const auto known = playing.load();
+    tree.setProperty ("playingDb", known.db, nullptr);
+    tree.setProperty ("playingHeard", known.heard, nullptr);
     for (size_t s = 0; s < numSlots; ++s)
         tree.removeChild (tree.getChildWithProperty ("id", slotId (s)), nullptr);
 
@@ -500,9 +505,11 @@ void LowVolumeAmpSimProcessor::setStateInformation (const void* data, int size)
         return;
     auto tree = juce::ValueTree::fromXml (*xml);
 
-    const double playing = tree.getProperty ("playingDb", lvas::typicalPlayingDb);
-    playingDb = std::isfinite (playing) ? juce::jlimit (-80.0, 20.0, playing) : lvas::typicalPlayingDb;
+    const float db = tree.getProperty ("playingDb", lvas::typicalPlayingDb), heard = tree.getProperty ("playingHeard", 0.0f);
+    playing = std::isfinite (db) && std::isfinite (heard) ? lvas::Playing { juce::jlimit (-80.0f, 20.0f, db), juce::jlimit (0.0f, lvas::PlayingLevel::learning, heard) }
+                                                          : lvas::Playing {};
     tree.removeProperty ("playingDb", nullptr);
+    tree.removeProperty ("playingHeard", nullptr);
 
     // Moves a saved value out of the tree.
     auto take = [&tree] (const juce::String& id, float fallback)
