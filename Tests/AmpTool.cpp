@@ -56,6 +56,28 @@
 //       that it knows a hot or a quiet guitar within seconds, and that neither a soft
 //       verse nor plugging in a cable misleads it.
 //
+//   AmpTool chorus AMP.json
+//       Checks the Jazz Chorus's effect: untouched audio when it's off, the direct sound
+//       on the left and the late copy on the right, the delay, speed, pitch and tone
+//       against the figures in AMP.json, no clicks, and how loud it is.
+//
+//   AmpTool chorustest OUT.wav
+//       Writes 3 minutes of noise bursts to play through a real JC-40, and prints which
+//       setting to have it at for each.
+//
+//   AmpTool chorusread RECORDING.wav
+//       Reads a stereo recording of its line outs playing that: for each setting, how
+//       late each side is and how that moves, and what the effect does to the tone. The
+//       figures go into Tools/derive_chorus.py.
+//
+//   AmpTool reverb AMP.json
+//       Checks the amp's reverb: untouched audio at 0, when it starts, how long it lasts,
+//       its tone and loudness, Mono against Stereo, and no clicks.
+//
+//   AmpTool tremolo AMP.json
+//       Checks the amp's tremolo: untouched audio at 0, its speed and depth against the
+//       circuit's, the same loudness on average, and no clicks.
+//
 //   AmpTool render AMP.json IN.wav OUT.wav [DRIVE]
 //       Plays a DI recording through the amp at its default settings, with Drive at
 //       0 to 10 (0 if not given).
@@ -87,6 +109,7 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
+#include <numeric>
 #include "../Source/VoiceCurve.h"
 #include "../Source/CutFilter.h"
 #include "../Source/AmpEngine.h"
@@ -2418,7 +2441,7 @@ int runEngine (const juce::StringArray& ampPaths)
 
 // ---- Two-recording comparison ------------------------------------------------------
 
-std::vector<double> readMono (const juce::File& f, double& fs)
+std::vector<std::vector<double>> readChannels (const juce::File& f, double& fs)
 {
     juce::AudioFormatManager fm;
     fm.registerBasicFormats();
@@ -2428,14 +2451,22 @@ std::vector<double> readMono (const juce::File& f, double& fs)
     fs = reader->sampleRate;
     juce::AudioBuffer<float> buf ((int) reader->numChannels, (int) reader->lengthInSamples);
     reader->read (&buf, 0, buf.getNumSamples(), 0, true, true);
-    std::vector<double> mono ((size_t) buf.getNumSamples(), 0.0);
+    std::vector<std::vector<double>> channels;
     for (int ch = 0; ch < buf.getNumChannels(); ++ch)
-        for (int i = 0; i < buf.getNumSamples(); ++i)
-            mono[(size_t) i] += double (buf.getSample (ch, i)) / double (buf.getNumChannels());
+        channels.emplace_back (buf.getReadPointer (ch), buf.getReadPointer (ch) + buf.getNumSamples());
+    return channels;
+}
+
+std::vector<double> readMono (const juce::File& f, double& fs)
+{
+    const auto channels = readChannels (f, fs);
+    std::vector<double> mono (channels.empty() ? 0 : channels[0].size(), 0.0);
+    for (const auto& c : channels)
+        for (size_t i = 0; i < mono.size(); ++i)
+            mono[i] += c[i] / double (channels.size());
     return mono;
 }
 
-// Plays a recording through an amp at its default settings, as the plugin would, but for Drive.
 int runRender (const juce::File& ampFile, const juce::File& in, const juce::File& out, double drive)
 {
     AmpModel amp;
@@ -2526,6 +2557,913 @@ int runDiff (const juce::File& refFile, const juce::File& testFile)
     }
     std::printf ("40 Hz-16 kHz: rms %.2f dB, max %+.2f dB at %.0f Hz\n", std::sqrt (sum / std::max (n, 1)), worst, worstAt);
     return 0;
+}
+
+// ---- Measuring a real chorus --------------------------------------------------------
+
+// What a moving delay does, from its length every so many ms.
+struct Sweep
+{
+    double shortest = 1e9, longest = -1e9, hz = 0; // ms
+    double sharp = 0, flat = 0;                    // how far it bends a note, in cents
+    double shape = 0;                              // rms against peak: 0.58 for a triangle, 0.71 for a sine
+};
+
+Sweep sweepOf (const std::vector<double>& delay, double msPerStep)
+{
+    Sweep s;
+    double sum = 0, squares = 0;
+    for (auto d : delay)
+    {
+        s.shortest = std::min (s.shortest, d);
+        s.longest = std::max (s.longest, d);
+        sum += d;
+    }
+    const double middle = 0.5 * (s.shortest + s.longest), mean = sum / double (delay.size());
+    const auto apart = (size_t) std::max (1.0, std::round (5.0 / msPerStep));
+    std::vector<size_t> rises;
+    std::vector<double> bends;
+    bool low = false;
+    for (size_t i = apart; i < delay.size(); ++i)
+    {
+        bends.push_back (1200.0 * std::log2 (1.0 - (delay[i] - delay[i - apart]) / (double (apart) * msPerStep)));
+        squares += juce::square (delay[i] - mean);
+        const double height = (delay[i] - middle) / (s.longest - s.shortest);
+        low = low || height < -0.2;
+        if (low && height > 0.2)
+        {
+            rises.push_back (i);
+            low = false;
+        }
+    }
+    if (rises.size() > 1)
+        s.hz = 1000.0 * double (rises.size() - 1) / (double (rises.back() - rises.front()) * msPerStep);
+    std::sort (bends.begin(), bends.end()); // all but the furthest 5% each way, so that noise hardly matters
+    s.sharp = bends[bends.size() * 95 / 100];
+    s.flat = -bends[bends.size() * 5 / 100];
+    s.shape = std::sqrt (squares / double (delay.size() - apart)) / std::max (1e-9, 0.5 * (s.longest - s.shortest));
+    return s;
+}
+
+// The settings to record a real JC-40 at, in order, with a gap before each to set them in.
+struct ChorusTake { ChorusMode mode; double speed, depth; }; // the knobs, 0 to 10
+constexpr std::array<ChorusTake, 11> chorusTakes { { { ChorusMode::off, 5, 5 }, { ChorusMode::fixed, 5, 5 }, { ChorusMode::manual, 0, 10 }, { ChorusMode::manual, 5, 10 },
+                                                     { ChorusMode::manual, 10, 10 }, { ChorusMode::manual, 5, 5 }, { ChorusMode::manual, 5, 0 }, { ChorusMode::vibrato, 0, 10 },
+                                                     { ChorusMode::vibrato, 5, 10 }, { ChorusMode::vibrato, 10, 10 }, { ChorusMode::vibrato, 5, 5 } } };
+constexpr double takeSeconds = 8.0, gapSeconds = 8.0, measureRate = 48000.0;
+
+juce::String nameOfTake (const ChorusTake& t)
+{
+    const char* modes[] { "VIB", "OFF", "MANUAL", "FIXED" };
+    const juce::String name (modes[(int) t.mode]);
+    return t.mode == ChorusMode::off || t.mode == ChorusMode::fixed ? name : name + ", Speed " + juce::String (t.speed, 0) + ", Depth " + juce::String (t.depth, 0);
+}
+size_t startOfTake (size_t take) { return size_t ((gapSeconds + double (take) * (gapSeconds + takeSeconds)) * measureRate); }
+
+// Noise, a little softer towards the treble, since no two moments of it are alike: how late a copy is can be told from a few ms of it.
+std::vector<float> chorusTestSignal()
+{
+    std::vector<float> x (startOfTake (chorusTakes.size()), 0.0f);
+    juce::Random rng (40);
+    const auto length = size_t (takeSeconds * measureRate);
+    for (size_t take = 0; take < chorusTakes.size(); ++take)
+    {
+        double low = 0, soft = 0;
+        for (size_t i = 0; i < length; ++i)
+        {
+            const double white = rng.nextFloat() - 0.5f;
+            soft += 0.35 * (white - soft);
+            low += 0.013 * (soft - low); // nothing below 100 Hz
+            const double fade = std::min (1.0, double (std::min (i, length - i)) / (0.05 * measureRate));
+            x[startOfTake (take) + i] = float (0.6 * fade * (soft - low));
+        }
+    }
+    return x;
+}
+
+struct ChorusReading { std::array<Sweep, 2> sides; std::array<double, 2> levelDb; }; // the delays and levels are against OFF
+
+// 'sides': the left and right line outs at 48 kHz, playing chorusTestSignal(). 'offset' becomes where that starts in them.
+std::vector<ChorusReading> readChorus (const std::array<std::vector<float>, 2>& sides, long& offset)
+{
+    const auto test = chorusTestSignal();
+    const auto length = size_t (takeSeconds * measureRate);
+
+    // Where the test starts in the recording, by looking for the first take on the left.
+    constexpr int order = 22;
+    juce::dsp::FFT fft (order);
+    std::vector<float> a (size_t (2) << order, 0.0f), b (a);
+    std::copy_n (sides[0].begin(), std::min (sides[0].size(), size_t (1) << order), a.begin());
+    std::copy_n (test.begin() + (long) startOfTake (0), length, b.begin());
+    fft.performRealOnlyForwardTransform (a.data());
+    fft.performRealOnlyForwardTransform (b.data());
+    for (size_t i = 0; i + 1 < a.size(); i += 2)
+    {
+        const std::complex<float> product = std::complex<float> (a[i], a[i + 1]) * std::conj (std::complex<float> (b[i], b[i + 1]));
+        a[i] = product.real();
+        a[i + 1] = product.imag();
+    }
+    fft.performRealOnlyInverseTransform (a.data());
+    const auto found = std::max_element (a.begin(), a.begin() + (1 << order), [] (float p, float q) { return std::abs (p) < std::abs (q); });
+    double typical = 0;
+    for (size_t i = 0; i < size_t (1) << order; ++i)
+        typical += std::abs (a[i]) / double (1 << order);
+    offset = (long) (found - a.begin()) - (long) startOfTake (0);
+    if (std::abs (*found) < 20.0 * typical || long (test.size()) + offset > long (sides[0].size()) + 4800)
+        throw std::runtime_error ("can't find the whole test in the recording");
+
+    // From here on, both without what's above 2 kHz and at a quarter of the rate. Further up, a loud band looks much the same
+    // a cycle later, and a fast sweep blurs it.
+    constexpr size_t thin = 4, window = 96, step = 30, places = 300;
+    constexpr double msPerStep = 1000.0 * thin * step / measureRate, msPerPlace = 1000.0 * thin / measureRate;
+    auto prepared = [&] (const std::vector<float>& x, long from)
+    {
+        Cascade filter;
+        filter.setSections (designCut (BandType::highCut, 2000.0, 24, 1.0, measureRate), 1.0);
+        std::vector<float> y;
+        for (long i = 0; i < (long) test.size() + 4800; ++i)
+        {
+            const double v = filter.processSample (i + from >= 0 && i + from < (long) x.size() ? x[(size_t) (i + from)] : 0.0f);
+            if (i % (long) thin == 0)
+                y.push_back ((float) v);
+        }
+        return y;
+    };
+    const auto played = prepared (test, 0);
+
+    // How late 'side' is during a take, in ms, every step. For each step it works out how well every delay from 1 ms early to
+    // 24 ms late matches, then takes the path through them that matches best without ever jumping.
+    auto follow = [&] (const std::vector<float>& side, size_t from, size_t to, double sign)
+    {
+        const size_t steps = (to - from) / (thin * step);
+        std::vector<std::array<float, places>> match (steps);
+        std::vector<std::array<signed char, places>> cameFrom (steps);
+        std::array<float, places> best {};
+        for (size_t s = 0; s < steps; ++s)
+        {
+            const size_t at = from / thin + s * step;
+            float most = 1.0e-9f;
+            for (size_t p = 0; p < places; ++p)
+            {
+                std::array<float, 8> sums {}; // eight at a time, which the compiler can run together
+                for (size_t i = 0; i < window; i += sums.size())
+                    for (size_t k = 0; k < sums.size(); ++k)
+                        sums[k] += played[at + i + k] * side[at + i + k + p - 12];
+                match[s][p] = std::accumulate (sums.begin(), sums.end(), 0.0f) * (float) sign;
+                most = std::max (most, match[s][p]);
+            }
+            std::array<float, places> now;
+            for (int p = 0; p < (int) places; ++p)
+            {
+                float top = -1.0e9f;
+                for (int move = -4; move <= 4; ++move)
+                    if (p + move >= 0 && p + move < (int) places)
+                        if (const float score = best[(size_t) (p + move)] - 0.01f * (float) (move * move); score > top)
+                        {
+                            top = score;
+                            cameFrom[s][(size_t) p] = (signed char) move;
+                        }
+                now[(size_t) p] = top + match[s][(size_t) p] / most;
+            }
+            best = now;
+        }
+        std::vector<double> delay (steps);
+        auto p = (int) (std::max_element (best.begin(), best.end()) - best.begin());
+        for (size_t s = steps; s-- > 0;)
+        {
+            const auto i = (size_t) juce::jlimit (1, (int) places - 2, p);
+            const double l = match[s][i - 1], m = match[s][i], r = match[s][i + 1], bend = l - 2.0 * m + r;
+            delay[s] = msPerPlace * (double (i) - 12.0 + (bend < 0.0 ? juce::jlimit (-1.0, 1.0, 0.5 * (l - r) / bend) : 0.0));
+            p += cameFrom[s][(size_t) p];
+        }
+        return delay;
+    };
+
+    std::vector<ChorusReading> readings (chorusTakes.size());
+    for (size_t s = 0; s < 2; ++s)
+    {
+        const auto side = prepared (sides[s], offset);
+        double sign = 1.0, zero = 0.0; // an output can be upside down
+        for (size_t take = 0; take < chorusTakes.size(); ++take)
+        {
+            const size_t from = startOfTake (take) + size_t (0.7 * measureRate), to = startOfTake (take) + length - 4800;
+            if (take == 0)
+            {
+                double most = 0;
+                for (size_t p = 0; p < 24; ++p)
+                {
+                    double sum = 0;
+                    for (size_t i = from / thin; i < to / thin; ++i)
+                        sum += played[i] * side[i + p - 12];
+                    if (std::abs (sum) > most)
+                    {
+                        most = std::abs (sum);
+                        sign = sum < 0.0 ? -1.0 : 1.0;
+                    }
+                }
+            }
+            auto delay = follow (side, from, to, sign);
+            if (take == 0)
+                zero = std::accumulate (delay.begin(), delay.end(), 0.0) / double (delay.size());
+            for (auto& d : delay) d -= zero;
+
+            auto& reading = readings[take].sides[s];
+            reading = sweepOf (delay, msPerStep);
+            if (reading.longest - reading.shortest < 0.15 || reading.hz <= 0.0)
+            {
+                reading = {};
+                reading.shortest = reading.longest = std::accumulate (delay.begin(), delay.end(), 0.0) / double (delay.size());
+            }
+            else
+            {
+                // Every cycle is the same, so laying them over each other takes the noise out.
+                constexpr size_t slots = 64;
+                const double hz = reading.hz;
+                std::array<double, slots> sums {}, counts {};
+                for (size_t i = 0; i < delay.size(); ++i)
+                {
+                    const double turn = double (i) * msPerStep * hz / 1000.0;
+                    const auto slot = std::min (slots - 1, size_t ((turn - std::floor (turn)) * double (slots)));
+                    sums[slot] += delay[i];
+                    counts[slot] += 1.0;
+                }
+                std::vector<double> cycles;
+                for (size_t i = 0; i < 2 * slots; ++i)
+                    cycles.push_back (counts[i % slots] > 0.0 ? sums[i % slots] / counts[i % slots] : cycles.back());
+                reading = sweepOf (cycles, 1000.0 / (hz * double (slots)));
+                reading.hz = hz;
+            }
+
+            double power = 0;
+            for (size_t i = from; i < to; ++i)
+                if (const long there = (long) i + offset; there >= 0 && there < (long) sides[s].size())
+                    power += juce::square (double (sides[s][(size_t) there]));
+            readings[take].levelDb[s] = 10.0 * std::log10 (power / double (to - from)) - (take > 0 ? readings[0].levelDb[s] : 0.0);
+        }
+    }
+    readings[0].levelDb = {};
+    return readings;
+}
+
+void print (const std::vector<ChorusReading>& readings)
+{
+    for (size_t take = 0; take < readings.size(); ++take)
+        for (size_t s = 0; s < 2; ++s)
+        {
+            const auto& r = readings[take].sides[s];
+            std::printf ("  %-26s %-5s  ", s == 0 ? nameOfTake (chorusTakes[take]).toRawUTF8() : "", s == 0 ? "left" : "right");
+            if (r.hz <= 0.0)
+                std::printf ("%5.2f ms late", 0.5 * (r.shortest + r.longest));
+            else
+                std::printf ("%5.2f to %.2f ms late, %5.2f Hz, %+.0f/-%.0f cents, shape %.2f", r.shortest, r.longest, r.hz, r.sharp, r.flat, r.shape);
+            std::printf (", %+.1f dB\n", readings[take].levelDb[s]);
+        }
+}
+
+int runChorusTest (const juce::File& out)
+{
+    const auto x = chorusTestSignal();
+    juce::AudioBuffer<float> buf (1, (int) x.size());
+    buf.copyFrom (0, 0, x.data(), (int) x.size());
+    out.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> stream (out.createOutputStream().release());
+    auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (measureRate).withNumChannels (1).withBitsPerSample (16));
+    if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples()))
+        throw std::runtime_error ("could not write WAV");
+    std::printf ("wrote %s: peak %.1f dBFS\n", out.getFullPathName().toRawUTF8(), juce::Decibels::gainToDecibels (buf.getMagnitude (0, buf.getNumSamples())));
+    for (size_t take = 0; take < chorusTakes.size(); ++take)
+        std::printf ("  %d:%02d  %s\n", int (startOfTake (take) / size_t (measureRate)) / 60, int (startOfTake (take) / size_t (measureRate)) % 60, nameOfTake (chorusTakes[take]).toRawUTF8());
+    return 0;
+}
+
+int runChorusRead (const juce::File& recording)
+{
+    double fs = 0;
+    const auto channels = readChannels (recording, fs);
+    if (channels.size() != 2)
+        throw std::runtime_error ("the recording must be stereo, with the left line out on the left");
+    std::array<std::vector<float>, 2> sides;
+    for (size_t s = 0; s < 2; ++s)
+    {
+        std::vector<float> in (channels[s].begin(), channels[s].end());
+        in.resize (in.size() + 512, 0.0f);
+        sides[s].resize ((size_t) ((double) channels[s].size() * measureRate / fs));
+        juce::WindowedSincInterpolator().process (fs / measureRate, in.data(), sides[s].data(), (int) sides[s].size());
+    }
+    long offset = 0;
+    const auto readings = readChorus (sides, offset);
+    print (readings);
+
+    // What the effect side loses in tone, on FIXED against OFF.
+    constexpr int order = 12;
+    auto spectrum = [&] (size_t take)
+    {
+        const auto from = sides[1].begin() + offset + (long) startOfTake (take) + (long) measureRate;
+        return welch ({ from, from + long ((takeSeconds - 2.0) * measureRate) }, order);
+    };
+    const auto off = spectrum (0), fixed = spectrum (1);
+    std::printf ("  right, FIXED against OFF:");
+    for (double hz = 125.0; hz < 17000.0; hz *= std::sqrt (2.0))
+    {
+        double a = 0, b = 0;
+        for (int i = (int) (hz / 1.19 * (1 << order) / measureRate); i <= (int) (hz * 1.19 * (1 << order) / measureRate); ++i)
+        {
+            a += off[(size_t) i];
+            b += fixed[(size_t) i];
+        }
+        std::printf (" %.0f Hz %+.1f", hz, 10.0 * std::log10 (b / a));
+    }
+    std::printf ("\n");
+    return 0;
+}
+
+// ---- Reverb and tremolo ------------------------------------------------------------
+
+// The whole amp, from one channel to one output or two.
+std::vector<std::vector<float>> throughEffects (const AmpModel& amp, const std::vector<float>& x, double fs, size_t outputs, const std::function<AmpSettings (double)>& settingsAt)
+{
+    std::vector<std::vector<float>> y (outputs, std::vector<float> (x.size()));
+    y[0] = x;
+    AmpEngine engine;
+    engine.prepare (amp, fs, 1, settingsAt (0.0), (int) outputs);
+    for (size_t start = 0; start < x.size(); start += 480)
+    {
+        std::array<float*, 2> chans {};
+        for (size_t ch = 0; ch < outputs; ++ch)
+            chans[ch] = y[ch].data() + start;
+        engine.process (chans.data(), (int) outputs, (int) std::min<size_t> (480, x.size() - start), settingsAt (double (start) / fs));
+    }
+    return y;
+}
+
+double rmsDb (const std::vector<float>& x, size_t from = 0, size_t to = 0)
+{
+    double sum = 0;
+    to = to == 0 ? x.size() : to;
+    for (size_t i = from; i < to; ++i)
+        sum += double (x[i]) * x[i];
+    return 10.0 * std::log10 (sum / double (to - from) + 1.0e-20);
+}
+
+std::vector<float> minus (std::vector<float> a, const std::vector<float>& b)
+{
+    for (size_t i = 0; i < a.size(); ++i) a[i] -= b[i];
+    return a;
+}
+
+// The first input an effect is on, and one it isn't, or -1.
+std::pair<int, int> inputsWith (const AmpModel& amp, bool AmpChannel::* has)
+{
+    int with = -1, without = -1;
+    for (int i = (int) amp.channels.size(); --i >= 0;)
+        (amp.channels[(size_t) i].*has ? with : without) = i;
+    return { with, without };
+}
+
+// How sudden the worst jump in a held note is, against the note's own: clicks show far above it.
+double worstJump (const std::vector<float>& y, double toneHz, double fs)
+{
+    double peak = 0, worst = 0;
+    for (size_t i = 4800; i + 2 < y.size(); ++i)
+    {
+        peak = std::max (peak, std::abs (double (y[i])));
+        worst = std::max (worst, std::abs (double (y[i + 2]) - 2.0 * y[i + 1] + y[i]));
+    }
+    return worst / (peak * juce::square (juce::MathConstants<double>::twoPi * toneHz / fs));
+}
+
+std::vector<float> heldNote (double hz, double fs, double seconds)
+{
+    std::vector<float> x ((size_t) (seconds * fs));
+    for (size_t i = 0; i < x.size(); ++i)
+        x[i] = float (0.1 * std::sin (juce::MathConstants<double>::twoPi * hz * double (i) / fs));
+    return x;
+}
+
+int runReverb (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    if (! amp.reverb)
+    {
+        std::printf ("%s has no reverb\n", amp.name.toRawUTF8());
+        return 0;
+    }
+    const auto& model = *amp.reverb;
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    auto base = defaultSettings (amp);
+    const auto [with, without] = inputsWith (amp, &AmpChannel::reverb);
+    base.channel = with;
+    auto wet = [&base] (double level, bool stereo) { auto s = base; s.reverb = { level, stereo }; return s; };
+    auto always = [] (AmpSettings s) { return [s] (double) { return s; }; };
+
+    // 1. At 0, and on a channel without it, nothing changes.
+    {
+        auto plain = amp;
+        plain.reverb.reset();
+        const auto x = guitarPart (48000.0);
+        const auto off = throughEffects (amp, x, 48000.0, 2, always (base));
+        const auto want = throughEngine (plain, base, x, 48000.0);
+        bool same = off[0] == want && off[1] == want && base.reverb.level <= 0.0;
+        if (without >= 0)
+        {
+            auto other = wet (1.0, true);
+            other.channel = without;
+            same = same && throughEffects (amp, x, 48000.0, 2, always (other))[1] == throughEngine (plain, other, x, 48000.0);
+        }
+        std::printf ("  off      at 0%s it's bit for bit the amp without it  %s\n", without >= 0 ? ", and on the other channel," : "", verdict (same));
+    }
+
+    // 2. Its own response, by taking the amp's away: when it starts, how it dies away and what it lets through.
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+    {
+        auto plain = withoutVoice (amp); // no speaker or mic, so that only the reverb is measured
+        const auto s = [&] { auto w = withoutCuts (wet (1.0, false)); return w; }();
+        std::vector<float> x ((size_t) (6.0 * fs), 0.0f);
+        x[100] = 1.0f;
+        const auto y = throughEffects (plain, x, fs, 2, always (s));
+        auto dry = s;
+        dry.reverb.level = 0.0;
+        const auto tail = minus (y[0], throughEffects (plain, x, fs, 2, always (dry))[0]);
+        float most = 0;
+        for (auto v : tail) most = std::max (most, std::abs (v));
+        size_t first = 0;
+        while (first < tail.size() && std::abs (tail[first]) < 0.05f * most) ++first;
+        const double startMs = 1000.0 * double (first - 100) / fs;
+
+        // Schroeder's way: what's left to come at each moment, whose slope is the decay.
+        std::vector<double> left (tail.size() + 1, 0.0);
+        for (size_t i = tail.size(); i-- > 0;)
+            left[i] = left[i + 1] + double (tail[i]) * tail[i];
+        auto when = [&] (double db) { size_t i = first; while (i < tail.size() && 10.0 * std::log10 (left[i] / left[first] + 1.0e-30) > db) ++i; return double (i) / fs; };
+        const double seconds = 60.0 * (when (-35.0) - when (-5.0)) / 30.0;
+        const double wantMs = model.isSpring ? *std::min_element (model.delaysMs.begin(), model.delaysMs.end()) : 30.0;
+        std::printf ("  tail     %5.1f kHz: starts after %.0f ms (want about %.0f), dies away in %.1f s (want about %.1f)  %s\n", fs / 1000.0, startMs, wantMs, seconds, model.seconds,
+                     verdict (std::abs (startMs - wantMs) < (model.isSpring ? 4.0 : 12.0) && seconds > 0.7 * model.seconds && seconds < 1.15 * model.seconds && y[0] == y[1]));
+
+        if (fs > 47000.0 && fs < 49000.0)
+        {
+            constexpr int order = 18;
+            auto padded = tail;
+            padded.resize (size_t (1) << order, 0.0f);
+            const auto spectrum = spectrumDb (padded, order);
+            auto band = [&] (double hz)
+            {
+                double sum = 0; int n = 0;
+                for (auto i = (size_t) (hz / 1.19 * (1 << order) / fs); i < (size_t) (hz * 1.19 * (1 << order) / fs); ++i, ++n) sum += std::pow (10.0, spectrum[i] / 10.0);
+                return 10.0 * std::log10 (sum / n);
+            };
+            std::printf ("  tone     against 1 kHz:");
+            for (double hz : { 60.0, 125.0, 250.0, 500.0, 2000.0, 3000.0, 4000.0, 6000.0, 9000.0 }) std::printf ("  %.0f Hz %+.0f", hz, band (hz) - band (1000.0));
+            std::printf (" dB  %s\n", verdict (! model.isSpring || band (7000.0) - band (1000.0) < -40.0));
+
+            if (model.isSpring) // the first time round, low notes come before high ones
+            {
+                auto arrives = [&] (double hz)
+                {
+                    auto part = std::vector<float> (tail.begin(), tail.begin() + (long) (0.08 * fs)); // before any comes round again
+                    Cascade narrow;
+                    narrow.setSections (designVoice ({ {}, 0.0, { { BandType::lowCut, hz / 1.15, 0.0, 1.0, 24, false }, { BandType::highCut, hz * 1.15, 0.0, 1.0, 24, false } } }, fs), 1.0);
+                    double energy = 0, moment = 0;
+                    for (size_t i = 0; i < part.size(); ++i)
+                    {
+                        const double e = juce::square (narrow.processSample (part[i]));
+                        energy += e;
+                        moment += e * double (i);
+                    }
+                    return 1000.0 * (moment / energy - 100.0) / fs;
+                };
+                const double low = arrives (700.0), high = arrives (3500.0);
+                std::printf ("  chirp    700 Hz comes back after %.0f ms, 3.5 kHz after %.0f  %s\n", low, high, verdict (high > low + 5.0));
+            }
+        }
+    }
+
+    // 3. How loud it is, and Mono against Stereo.
+    std::vector<float> riff;
+    for (double f0 : { 82.4, 110.0, 146.8, 196.0, 246.9, 329.6, 440.0, 659.3 })
+    {
+        const auto note = pluck (f0, -12.0, 48000.0, 0.7);
+        riff.insert (riff.end(), note.begin(), note.end());
+    }
+    {
+        const auto dry = throughEffects (amp, riff, 48000.0, 2, always (base))[0];
+        const double reference = rmsDb (dry);
+        std::printf ("  level    of the reverb alone, against the amp:");
+        double top = 0;
+        for (double knob : { 2.0, 3.0, 5.0, 7.0, 10.0 })
+        {
+            top = rmsDb (minus (throughEffects (amp, riff, 48000.0, 2, always (wet (knob / 10.0, false)))[0], dry)) - reference;
+            std::printf ("  %.0f: %+.1f", knob, top);
+        }
+        // A spring passes only the middle, so how loud it is depends on how much of that the amp has.
+        std::printf (" dB  %s\n", verdict (std::abs (top - model.fullDb) < (model.isSpring ? 2.5 : 1.0)));
+
+        const auto mono = throughEffects (amp, riff, 48000.0, 2, always (wet (0.5, false))), stereo = throughEffects (amp, riff, 48000.0, 2, always (wet (0.5, true)));
+        // Noise for comparing the sides: with a few notes, which of them each side's own echoes favour would count for a lot.
+        std::vector<float> noise (48000 * 6);
+        juce::Random rng (9);
+        double soft = 0;
+        for (auto& v : noise) v = 0.3f * (float) (soft += 0.2 * (rng.nextFloat() - 0.5 - soft));
+        const auto direct = throughEffects (amp, noise, 48000.0, 2, always (base))[0];
+        const auto sides = throughEffects (amp, noise, 48000.0, 2, always (wet (0.5, true))), middle = throughEffects (amp, noise, 48000.0, 2, always (wet (0.5, false)));
+        const auto left = minus (sides[0], direct), right = minus (sides[1], direct);
+        double cross = 0;
+        for (size_t i = 0; i < left.size(); ++i) cross += double (left[i]) * right[i];
+        cross /= double (left.size()) * std::pow (10.0, (rmsDb (left) + rmsDb (right)) / 20.0);
+        std::printf ("  mono     the same on both sides  %s;  one output is that too, whatever the switch says  %s\n", verdict (mono[0] == mono[1]),
+                     verdict (throughEffects (amp, riff, 48000.0, 1, always (wet (0.5, true)))[0] == mono[0]));
+        std::printf ("  stereo   the sides have %.2f in common (1 is mono) and are %+.1f dB apart, %+.1f dB against mono  %s\n", cross, rmsDb (right) - rmsDb (left),
+                     rmsDb (left) - rmsDb (minus (middle[0], direct)), verdict (std::abs (cross) < 0.3 && std::abs (rmsDb (right) - rmsDb (left)) < 1.0 && stereo[0] != stereo[1]));
+    }
+
+    // 4. Clicks, and that it always dies away.
+    {
+        const auto x = heldNote (440.0, 48000.0, 6.0);
+        double worst = 0;
+        for (const auto& y : throughEffects (amp, x, 48000.0, 2, [&] (double t) { return wet (int (t / 0.3) % 3 == 0 ? 0.0 : 0.6, int (t / 0.7) % 2 == 1); }))
+            worst = std::max (worst, worstJump (y, 440.0, 48000.0));
+        auto loud = std::vector<float> (48000 * 14, 0.0f);
+        juce::Random rng (5);
+        for (size_t i = 0; i < 96000; ++i) loud[i] = 2.0f * rng.nextFloat() - 1.0f;
+        const auto y = throughEffects (amp, loud, 48000.0, 2, always (wet (1.0, true)));
+        std::printf ("  clicks   knob and switch jumping: %.2fx the note's own  %s;  12 s after full-scale noise: %.0f dB  %s\n", worst, verdict (worst < 2.0),
+                     rmsDb (y[1], 48000 * 13), verdict (rmsDb (y[1], 48000 * 13) < -80.0));
+    }
+
+    for (auto [level, stereo, name] : { std::tuple { 0.0, false, "off" }, std::tuple { 0.5, false, "mono" }, std::tuple { 0.5, true, "stereo" } })
+    {
+        const auto x = heldNote (220.0, 48000.0, 20.0);
+        const auto begin = juce::Time::getMillisecondCounterHiRes();
+        throughEffects (amp, x, 48000.0, 2, always (wet (level, stereo)));
+        std::printf ("  CPU      %-6s %.2f%% of one core\n", name, (juce::Time::getMillisecondCounterHiRes() - begin) / 200.0);
+    }
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
+int runTremolo (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    if (! amp.tremolo)
+    {
+        std::printf ("%s has no tremolo\n", amp.name.toRawUTF8());
+        return 0;
+    }
+    const auto& model = *amp.tremolo;
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    auto base = defaultSettings (amp);
+    const auto [with, without] = inputsWith (amp, &AmpChannel::tremolo);
+    base.channel = with;
+    auto shaking = [&base] (double hz, double depth) { auto s = base; s.tremolo = { hz, depth }; return s; };
+    auto always = [] (AmpSettings s) { return [s] (double) { return s; }; };
+
+    {
+        auto plain = amp;
+        plain.tremolo.reset();
+        const auto x = guitarPart (48000.0);
+        bool same = throughEffects (amp, x, 48000.0, 2, always (base))[1] == throughEngine (plain, base, x, 48000.0) && base.tremolo.depth <= 0.0;
+        if (without >= 0)
+        {
+            auto other = shaking (5.0, 1.0);
+            other.channel = without;
+            same = same && throughEffects (amp, x, 48000.0, 2, always (other))[1] == throughEngine (plain, other, x, 48000.0);
+        }
+        std::printf ("  off      at 0%s it's bit for bit the amp without it  %s\n", without >= 0 ? ", and on the other channel," : "", verdict (same));
+    }
+
+    // Its level over time, from a steady note: a cycle of that is 48 samples.
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+        for (auto [hz, depth] : { std::pair { 3.0, 1.0 }, std::pair { 5.0, 0.5 }, std::pair { 5.0, 1.0 }, std::pair { 10.0, 1.0 } })
+        {
+            if (fs < 47000.0 && depth < 1.0)
+                continue;
+            const auto x = heldNote (fs / 48.0, fs, 5.0);
+            const auto still = throughEffects (amp, x, fs, 1, always (base))[0], y = throughEffects (amp, x, fs, 1, always (shaking (hz, depth)))[0];
+            std::vector<double> level;
+            for (size_t i = (size_t) fs; i + 48 < y.size(); i += 48)
+                level.push_back (rmsDb (y, i, i + 48));
+            const double high = *std::max_element (level.begin(), level.end()), low = *std::min_element (level.begin(), level.end()), middle = 0.5 * (high + low);
+            size_t rises = 0, firstRise = 0, lastRise = 0;
+            for (size_t i = 1; i < level.size(); ++i)
+                if (level[i - 1] < middle && level[i] >= middle)
+                {
+                    if (rises++ == 0) firstRise = i;
+                    lastRise = i;
+                }
+            const double heard = double (rises - 1) / (double (lastRise - firstRise) * 48.0 / fs);
+            const auto& c = model.curve[(size_t) std::lround (10.0 * depth)];
+            const double deepest = -20.0 * std::log10 ((1.0 + c[0]) / (1.0 + c[1])), average = rmsDb (y, (size_t) fs) - rmsDb (still, (size_t) fs);
+            std::printf ("  %5.1f kHz  %4.1f Hz, %s %2.0f: %5.2f Hz, %.1f dB deep (the circuit's most is %.1f), %+.2f dB louder on average  %s\n", fs / 1000.0, hz, model.knob.toRawUTF8(), 10.0 * depth, heard,
+                         high - low, deepest, average, verdict (std::abs (heard - hz) < 0.02 * hz && high - low < deepest + 0.1 && high - low > 0.6 * deepest && std::abs (average) < 0.3));
+        }
+
+    for (double toneHz : { 110.0, 440.0 })
+    {
+        const auto x = heldNote (toneHz, 48000.0, 6.0);
+        const double knobs = worstJump (throughEffects (amp, x, 48000.0, 1, [&] (double t) { const bool up = int (t / 0.25) % 2 == 1; return shaking (up ? 11.0 : 2.0, up ? 1.0 : 0.0); })[0], toneHz, 48000.0);
+        const double steady = worstJump (throughEffects (amp, x, 48000.0, 1, always (shaking (8.0, 1.0)))[0], toneHz, 48000.0);
+        std::printf ("  clicks   %3.0f Hz note: knobs jumping %.2fx, steady %.2fx the note's own  %s\n", toneHz, knobs, steady, verdict (knobs < 2.0 && steady < 2.0));
+    }
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
+// ---- Chorus ------------------------------------------------------------------------
+
+int runChorus (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    if (! amp.chorus)
+    {
+        std::printf ("%s has no chorus\n", amp.name.toRawUTF8());
+        return 0;
+    }
+
+    const auto& model = *amp.chorus;
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    static constexpr double pi = juce::MathConstants<double>::pi;
+    const auto base = defaultSettings (amp);
+    auto with = [&base] (ChorusMode mode, double speedHz = 1.0, double depth = 1.0) { auto s = base; s.chorus = { mode, speedHz, depth }; return s; };
+
+    // The whole amp, from one channel to one output or two.
+    using Outputs = std::vector<std::vector<float>>;
+    auto play = [&amp] (const std::vector<float>& x, double fs, int count, auto settingsAt)
+    {
+        Outputs y ((size_t) count, std::vector<float> (x.size()));
+        y[0] = x;
+        AmpEngine engine;
+        engine.prepare (amp, fs, 1, settingsAt (0.0), count);
+        for (size_t start = 0; start < x.size(); start += 480)
+        {
+            std::array<float*, 2> chans {};
+            for (size_t ch = 0; ch < y.size(); ++ch)
+                chans[ch] = y[ch].data() + start;
+            engine.process (chans.data(), count, (int) std::min<size_t> (480, x.size() - start), settingsAt (double (start) / fs));
+        }
+        return y;
+    };
+    auto sine = [] (double hz, double fs, double seconds)
+    {
+        std::vector<float> x ((size_t) (seconds * fs));
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = float (0.1 * std::sin (2.0 * pi * hz * double (i) / fs));
+        return x;
+    };
+    auto rmsDb = [] (const std::vector<float>& x)
+    {
+        double sum = 0;
+        for (auto v : x) sum += double (v) * v;
+        return 10.0 * std::log10 (sum / double (x.size()));
+    };
+
+    // How late a steady note is against the direct sound, in ms, every ms. A cycle of it must be a whole number of samples.
+    auto delayOf = [&] (const std::vector<float>& late, const std::vector<float>& direct, size_t cycle, double fs)
+    {
+        const double hz = fs / double (cycle), step = 2.0 * pi / double (cycle);
+        std::complex<double> tone (1.0);
+        for (const auto& b : designVoice (model.tone, fs)) // its phase would count as delay
+        {
+            const auto z = std::polar (1.0, -step);
+            tone *= (b.b0 + z * (b.b1 + z * b.b2)) / (1.0 + z * (b.a1 + z * b.a2));
+        }
+        std::vector<double> delay;
+        for (size_t start = (size_t) fs; start + cycle < late.size(); start += (size_t) (fs / 1000.0))
+        {
+            std::complex<double> l, d;
+            for (size_t i = start; i < start + cycle; ++i)
+            {
+                const auto w = std::polar (1.0, -step * double (i % cycle));
+                l += w * double (late[i]);
+                d += w * double (direct[i]);
+            }
+            double ms = -1000.0 * std::arg (l / d / tone) / (2.0 * pi * hz);
+            if (delay.empty())
+                ms = ms < 0.0 ? ms + 1000.0 / hz : ms;
+            else
+                ms -= std::round ((ms - delay.back()) * hz / 1000.0) * 1000.0 / hz;
+            delay.push_back (ms);
+        }
+        return delay;
+    };
+    auto follow = [&] (const std::vector<float>& late, const std::vector<float>& direct, size_t cycle, double fs)
+    { return sweepOf (delayOf (late, direct, cycle, fs), 1000.0 * std::floor (fs / 1000.0) / fs); };
+
+    // 1. Off: not a bit different from an amp without one, on one output or two.
+    {
+        auto plain = amp;
+        plain.chorus.reset();
+        const auto x = guitarPart (48000.0), want = throughEngine (plain, base, x, 48000.0);
+        const auto one = play (x, 48000.0, 1, [&] (double) { return base; }), two = play (x, 48000.0, 2, [&] (double) { return base; });
+        std::printf ("  off      bit for bit the amp without it, on both sides  %s\n", verdict (base.chorus.mode == ChorusMode::off && one[0] == want && two[0] == want && two[1] == want));
+    }
+
+    // 2. What each side plays, and how the delay moves, at every sample rate.
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+    {
+        const size_t cycle = 480; // a low note, so that a cycle is longer than the delay
+        const auto x = sine (fs / double (cycle), fs, 9.0);
+        const auto direct = play (x, fs, 1, [&] (double) { return base; })[0];
+        const auto fixed = play (x, fs, 2, [&] (double) { return with (ChorusMode::fixed, 5.0, 0.3); });
+        const auto s = follow (fixed[1], direct, cycle, fs);
+        std::printf ("  fixed    %5.1f kHz: left is the amp itself  %s;  right is %.2f to %.2f ms late, %.2f Hz  %s\n", fs / 1000.0, verdict (fixed[0] == direct),
+                     s.shortest, s.longest, s.hz, verdict (std::abs (s.shortest - model.shortestMs) < 0.05 && std::abs (s.longest - model.longestMs) < 0.05 && std::abs (s.hz - model.fixedHz) < 0.01));
+
+        const auto still = follow (play (x, fs, 2, [&] (double) { return with (ChorusMode::manual, 3.0, 0.0); })[1], direct, cycle, fs);
+        const double middle = 0.5 * (model.shortestMs + model.longestMs);
+        std::printf ("  manual   %5.1f kHz: Depth at 0 is %.2f ms late (want %.2f) and still  %s\n", fs / 1000.0, still.longest, middle,
+                     verdict (std::abs (still.longest - middle) < 0.01 && still.longest - still.shortest < 0.001));
+    }
+
+    // 3. Speed and Depth, by the pitch.
+    {
+        constexpr double fs = 48000.0;
+        const size_t cycle = 48;
+        const auto x = sine (fs / double (cycle), fs, 9.0);
+        const auto direct = play (x, fs, 1, [&] (double) { return base; })[0];
+        auto measure = [&] (AmpSettings s) { return follow (play (x, fs, 2, [&] (double) { return s; })[1], direct, cycle, fs); };
+        const auto fixed = measure (with (ChorusMode::fixed)), same = measure (base.chorus.speedHz > 0 ? with (ChorusMode::manual, base.chorus.speedHz, base.chorus.depth) : base);
+        std::printf ("  fixed    bends the note %.1f cents up, %.1f down;  Manual starts there  %s\n", fixed.sharp, fixed.flat,
+                     verdict (std::abs (fixed.sharp - same.sharp) < 0.1 && std::abs (fixed.hz - same.hz) < 0.01));
+        for (auto [mode, name] : { std::pair { ChorusMode::manual, "manual" }, std::pair { ChorusMode::vibrato, "vibrato" } })
+            for (auto [hz, depth] : { std::pair { 0.5, 1.0 }, std::pair { 2.0, 0.5 }, std::pair { 3.0, 1.0 }, std::pair { 6.0, 0.5 }, std::pair { 6.0, 1.0 }, std::pair { 12.0, 1.0 } })
+            {
+                const auto s = measure (with (mode, hz, depth));
+                // A triangle covers its sweep twice a cycle. A sine is steepest in the middle, at pi times its sweep and speed.
+                const double sweep = mode == ChorusMode::manual ? depth * (model.longestMs - model.shortestMs)
+                                                                : depth * std::min (model.vibratoSweepMs, 1000.0 * (std::exp2 (model.vibratoCents / 1200.0) - 1.0) / (pi * hz));
+                const double want = 1200.0 * std::log2 (1.0 + (mode == ChorusMode::manual ? 2.0 : pi) * hz * sweep / 1000.0);
+                std::printf ("  %-8s %4.1f Hz, Depth %2.0f: %5.2f Hz, sweeps %.2f ms (want %.2f), %.0f cents up (want %.0f)  %s\n", name, hz, 10.0 * depth, s.hz, s.longest - s.shortest, sweep,
+                             s.sharp, want, verdict (std::abs (s.hz - hz) < 0.02 * hz && std::abs (s.longest - s.shortest - sweep) < 0.03 * sweep + 0.02 && std::abs (s.sharp - want) < 0.05 * want + 0.5));
+            }
+        const auto both = play (x, fs, 2, [&] (double) { return with (ChorusMode::vibrato, 5.0, 0.7); });
+        std::printf ("  vibrato  is the same from both speakers  %s\n", verdict (both[0] == both[1] && both[0] != direct));
+    }
+
+    // 4. The copy's tone, from an impulse with the delay standing still.
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+    {
+        constexpr int order = 16;
+        std::vector<float> x (size_t (1) << order, 0.0f);
+        x[0] = 1.0f;
+        const auto y = play (x, fs, 2, [&] (double) { return with (ChorusMode::manual, 1.0, 0.0); });
+        const auto direct = spectrumDb (y[0], order), late = spectrumDb (y[1], order);
+        double worst = 0, at = 0;
+        for (size_t i = 0; i < direct.size(); ++i)
+            if (const double hz = double (i) * fs / double (1 << order); hz > 60.0 && hz < 10000.0) // where it's 14 dB down
+                if (const double e = std::abs (late[i] - direct[i] - analogMagnitudeDb (model.tone, hz)); e > worst)
+                {
+                    worst = e;
+                    at = hz;
+                }
+        std::printf ("  tone     %5.1f kHz: the copy's within %.2f dB of the circuit's to 10 kHz, worst at %.0f Hz  %s\n", fs / 1000.0, worst, at, verdict (worst < 0.5));
+    }
+
+    // 5. The moving delay itself, against the exact answer for a steady note.
+    for (double toneHz : { 1000.0, 3000.0, 6000.0 })
+    {
+        constexpr double fs = 44100.0;
+        auto flat = model;
+        flat.tone = {};
+        ChorusStage stage;
+        const ChorusSettings s { ChorusMode::fixed };
+        stage.prepare (flat, fs, 2, s);
+        auto left = sine (toneHz, fs, 4.0), right = left;
+        for (size_t start = 0; start + 441 <= left.size(); start += 441)
+        {
+            float* chans[] = { left.data() + start, right.data() + start };
+            stage.setTarget (s);
+            stage.process (chans, 2, 441);
+        }
+        double error = 0, power = 0, delay = 0.001 * model.longestMs * fs;
+        for (size_t i = 0; i < right.size(); ++i)
+        {
+            const double turn = double (i + 1) * model.fixedHz / fs, phase = turn - std::floor (turn);
+            const double middle = 0.0005 * (model.shortestMs + model.longestMs) * fs, swing = 0.0005 * (model.longestMs - model.shortestMs) * fs;
+            delay += (1.0 - std::exp (-1000.0 / fs)) * (middle + swing * (4.0 * std::abs (phase - 0.5) - 1.0) - delay);
+            if (i < 4410)
+                continue;
+            const double want = 0.1 * std::sin (2.0 * pi * toneHz * (double (i) - delay) / fs);
+            error += juce::square (double (right[i]) - want);
+            power += want * want;
+        }
+        const double db = 10.0 * std::log10 (error / power);
+        std::printf ("  clean    %4.0f Hz: everything but the bent note is %.0f dB down  %s\n", toneHz, -db, verdict (db < (toneHz > 5000.0 ? -45.0 : -65.0)));
+    }
+
+    // 6. Loudness of plucked notes, against the effect off.
+    {
+        std::vector<float> riff;
+        for (double f0 : { 82.4, 110.0, 146.8, 196.0, 246.9, 329.6, 440.0, 659.3 })
+        {
+            const auto note = pluck (f0, -12.0, 48000.0, 1.0);
+            riff.insert (riff.end(), note.begin(), note.end());
+        }
+        const double off = rmsDb (play (riff, 48000.0, 1, [&] (double) { return base; })[0]);
+        const auto two = play (riff, 48000.0, 2, [&] (double) { return with (ChorusMode::fixed); });
+        const auto one = play (riff, 48000.0, 1, [&] (double) { return with (ChorusMode::fixed); });
+        const double right = rmsDb (two[1]) - off, mixed = rmsDb (one[0]) - off;
+        std::printf ("  level    on two outputs the copy is %+.1f dB against the direct sound  %s;  mixed to one, %+.1f dB against off  %s\n", right, verdict (std::abs (right) < 1.0),
+                     mixed, verdict (std::abs (mixed) < 1.5));
+    }
+
+    // 7. Clicks: everything that can be changed, jumping while a note is held, on one output and two.
+    for (double toneHz : { 110.0, 440.0 })
+    {
+        constexpr double fs = 48000.0;
+        auto burst = [&] (int count, auto settingsAt)
+        {
+            double most = 0;
+            for (const auto& y : play (sine (toneHz, fs, 8.0), fs, count, settingsAt))
+            {
+                double peak = 0, worst = 0;
+                for (size_t i = 4800; i + 2 < y.size(); ++i)
+                {
+                    peak = std::max (peak, std::abs (double (y[i])));
+                    worst = std::max (worst, std::abs (double (y[i + 2]) - 2.0 * y[i + 1] + y[i]));
+                }
+                most = std::max (most, worst / (peak * juce::square (2.0 * pi * toneHz / fs)));
+            }
+            return most;
+        };
+        auto switching = [&] (double t) { constexpr ChorusMode order[] { ChorusMode::off, ChorusMode::fixed, ChorusMode::vibrato, ChorusMode::manual, ChorusMode::off, ChorusMode::vibrato };
+                                          return with (order[int (t / 0.25) % 6], 6.0, 1.0); };
+        auto knobs = [&] (ChorusMode mode) { return [&with, mode] (double t) { const bool up = int (t / 0.25) % 2 == 1; return with (mode, up ? 12.0 : 0.5, up ? 1.0 : 0.0); }; };
+        const double modes = std::max (burst (1, switching), burst (2, switching)), manual = burst (2, knobs (ChorusMode::manual)), vibrato = burst (2, knobs (ChorusMode::vibrato));
+        const double steady = burst (2, [&] (double) { return with (ChorusMode::manual, 12.0, 1.0); });
+        std::printf ("  clicks   %3.0f Hz sine: switching %.2fx, Speed and Depth %.2fx and %.2fx, the fastest chorus %.2fx the sine's own  %s\n", toneHz, modes, manual, vibrato, steady,
+                     verdict (modes < 2.0 && manual < 2.0 && vibrato < 2.0 && steady < 2.0));
+    }
+
+    // 8. From a stereo track each side goes through an amp of its own.
+    {
+        const auto x = guitarPart (48000.0);
+        const auto s = with (ChorusMode::fixed);
+        bool apart = true;
+        for (const size_t played : { size_t (0), size_t (1) })
+        {
+            Outputs y (2, std::vector<float> (x.size(), 0.0f));
+            y[played] = x;
+            AmpEngine engine;
+            engine.prepare (amp, 48000.0, 2, s, 2);
+            for (size_t start = 0; start + 480 <= x.size(); start += 480)
+            {
+                float* chans[] = { y[0].data() + start, y[1].data() + start };
+                engine.process (chans, 2, 480, s);
+            }
+            apart = apart && rmsDb (y[1 - played]) < -150.0 && rmsDb (y[played]) > -60.0;
+        }
+        std::printf ("  stereo   what goes in on one side stays there  %s\n", verdict (apart));
+    }
+
+    // 9. "AmpTool chorusread" on a make-believe recording of the plugin, late and noisy as a real one would be.
+    {
+        auto speedOf = [] (const ChorusTake& t) { return 0.5 + 0.95 * t.speed; };
+        auto y = play (chorusTestSignal(), measureRate, 2, [&] (double t)
+        {
+            const auto& take = chorusTakes[std::min (chorusTakes.size() - 1, size_t (t / (gapSeconds + takeSeconds)))];
+            return with (take.mode, speedOf (take), take.depth / 10.0);
+        });
+        juce::Random rng (3);
+        std::array<std::vector<float>, 2> sides;
+        for (size_t s = 0; s < 2; ++s)
+        {
+            sides[s].assign (12345, 0.0f);
+            sides[s].insert (sides[s].end(), y[s].begin(), y[s].end());
+            for (auto& v : sides[s]) v = (s == 0 ? 0.5f : -0.4f) * v + 0.0002f * (rng.nextFloat() - 0.5f);
+        }
+        long offset = 0;
+        const auto readings = readChorus (sides, offset);
+        bool right = offset > 12000 && offset < 12700; // the amp's filters shift it a little
+        for (size_t take = 1; take < chorusTakes.size(); ++take)
+        {
+            const auto& t = chorusTakes[take];
+            const auto& r = readings[take].sides[1];
+            const double sweep = t.mode == ChorusMode::vibrato ? t.depth / 10.0 * std::min (model.vibratoSweepMs, 1000.0 * (std::exp2 (model.vibratoCents / 1200.0) - 1.0) / (pi * speedOf (t)))
+                                                               : (t.mode == ChorusMode::fixed ? 1.0 : t.depth / 10.0) * (model.longestMs - model.shortestMs);
+            right = right && std::abs (r.longest - r.shortest - sweep) < 0.1 * sweep + 0.01 && (sweep < 0.1 || std::abs (r.hz / (t.mode == ChorusMode::fixed ? model.fixedHz : speedOf (t)) - 1.0) < 0.01);
+            right = right && (sweep < 0.1 || std::abs (r.shape - (t.mode == ChorusMode::vibrato ? 0.71 : 0.58)) < 0.05);
+            const auto& left = readings[take].sides[0];
+            right = right && (t.mode == ChorusMode::vibrato ? std::abs (left.longest - r.longest) < 0.05 : std::abs (left.longest) < 0.01 && left.hz <= 0.0);
+        }
+        std::printf ("  reading  a recording of all %d settings gives back what they were  %s\n", (int) chorusTakes.size(), verdict (right));
+        if (! right)
+            print (readings);
+    }
+
+    for (auto [mode, name] : { std::pair { ChorusMode::off, "off" }, std::pair { ChorusMode::fixed, "on" } })
+    {
+        const auto x = sine (220.0, 48000.0, 20.0);
+        const auto begin = juce::Time::getMillisecondCounterHiRes();
+        play (x, 48000.0, 2, [&, m = mode] (double) { return with (m); });
+        std::printf ("  CPU      %-3s 48 kHz, one in and two out: %.2f%% of one core\n", name, (juce::Time::getMillisecondCounterHiRes() - begin) / 200.0);
+    }
+
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
 }
 
 // Fits a voice to an impulse bounced through the real Pro-Q preset: the
@@ -2658,6 +3596,11 @@ int main (int argc, char** argv)
         if (args[0] == "drivelevel" && args.size() == 2) return runDriveLevel (file (args[1]));
         if (args[0] == "playing" && args.size() == 1) return runPlaying();
         if (args[0] == "vibrato" && args.size() == 2) return runVibrato (file (args[1]));
+        if (args[0] == "chorus" && args.size() == 2) return runChorus (file (args[1]));
+        if (args[0] == "reverb" && args.size() == 2) return runReverb (file (args[1]));
+        if (args[0] == "tremolo" && args.size() == 2) return runTremolo (file (args[1]));
+        if (args[0] == "chorustest" && args.size() == 2) return runChorusTest (file (args[1]));
+        if (args[0] == "chorusread" && args.size() == 2) return runChorusRead (file (args[1]));
         if (args[0] == "channels" && args.size() == 2) return runChannels (file (args[1]));
         if (args[0] == "cabinet" && args.size() == 2) return runCabinet (file (args[1]));
         if (args[0] == "speakers" && args.size() == 2) return runSpeakers (file (args[1]));
@@ -2679,6 +3622,6 @@ int main (int argc, char** argv)
 
     std::fprintf (stderr, "usage:\n  AmpTool test AMP.json\n  AmpTool reduce AMP.json VOICE MAX_BANDS\n"
                           "  AmpTool impulse OUT.wav SAMPLE_RATE\n  AmpTool compare BOUNCE.wav AMP.json VOICE\n"
-                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool drive AMP.json\n  AmpTool playing\n  AmpTool vibrato AMP.json\n  AmpTool channels AMP.json\n  AmpTool speakers AMP.json\n  AmpTool cabinet AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool render AMP.json IN.wav OUT.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
+                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool drive AMP.json\n  AmpTool playing\n  AmpTool vibrato AMP.json\n  AmpTool chorus AMP.json\n  AmpTool chorustest OUT.wav\n  AmpTool chorusread RECORDING.wav\n  AmpTool reverb AMP.json\n  AmpTool tremolo AMP.json\n  AmpTool channels AMP.json\n  AmpTool speakers AMP.json\n  AmpTool cabinet AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool render AMP.json IN.wav OUT.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
     return 2;
 }

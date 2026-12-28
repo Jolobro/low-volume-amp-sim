@@ -263,6 +263,19 @@
       }
     ]
   },
+  "reverb": {
+    "source": "Accutronics 8EB2C1B, not measured. See Tools/derive_effects.py.",
+    "type": "spring",
+    "topHz": 4000,
+    "bassHz": 320,
+    "fullDb": 3,
+    "delaysMs": [
+      29,
+      33,
+      37
+    ],
+    "seconds": 2.4
+  },
   "speakers": [
     {
       "name": "Celestion A-Type",

@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <numeric>
 
 // ---- Controls ------------------------------------------------------------------------
 
@@ -16,17 +17,15 @@ LowVolumeAmpSimEditor::Knob::Knob (const juce::String& name, APVTS& state, const
 }
 
 LowVolumeAmpSimEditor::SmallKnob::SmallKnob (const juce::String& name, APVTS& state, const juce::String& paramId,
-                                             float defaultValue, juce::Component& popupParent, int x)
-    : knob (name, state, paramId, defaultValue, popupParent, layout::smallRadius + 8, 36, layout::smallRadius)
+                                             float defaultValue, juce::Component& popupParent, const layout::SmallRow& row, int x)
+    : knob (name, state, paramId, defaultValue, popupParent, 0, 0, row.radius)
 {
     addAndMakeVisible (knob);
     addAndMakeVisible (value);
     value.setTitle (name + " value");
     value.setEditable (true);
     value.setBorderSize ({ 0, 0, 0, 0 });
-    const int left = x - (layout::smallRadius + 8), top = layout::smallY - 36;
-    value.setBounds (x + layout::smallTextOffset - left, layout::smallY - 13 - top, 90, 17);
-    setBounds (left, top, 170, 72);
+    placeAt (row, x);
     setInterceptsMouseClicks (false, true);
 
     knob.onValueChange = [this] { value.setText (knob.getTextFromValue (knob.getValue()), juce::dontSendNotification); };
@@ -38,18 +37,26 @@ LowVolumeAmpSimEditor::SmallKnob::SmallKnob (const juce::String& name, APVTS& st
     knob.onValueChange();
 }
 
+void LowVolumeAmpSimEditor::SmallKnob::placeAt (const layout::SmallRow& row, int x)
+{
+    const int left = x - (row.radius + 8), size = juce::roundToInt ((float) row.radius * 2.6f);
+    knob.setBounds (juce::Rectangle<int> (size, size).withCentre ({ row.radius + 8, 36 }));
+    value.setBounds (x + row.textOffset - left, 23, row.radius < layout::smallRadius ? 76 : 90, 17);
+    setBounds (left, layout::smallY - 36, 170, 72);
+}
+
 void LowVolumeAmpSimEditor::SmallKnob::lookAndFeelChanged()
 {
     if (auto* look = dynamic_cast<AmpLook*> (&getLookAndFeel()))
         value.setFont (look->valueFont());
 }
 
-LowVolumeAmpSimEditor::SmallMenu::SmallMenu (const juce::String& name, const juce::StringArray& items, APVTS& state, const juce::String& paramId, int x)
+LowVolumeAmpSimEditor::SmallMenu::SmallMenu (const juce::String& name, const juce::StringArray& items, APVTS& state, const juce::String& paramId, const layout::SmallRow& row, int x, int width)
 {
     setTitle (name);
     addItemList (items, 1); // before the attachment selects one
     attachment = std::make_unique<APVTS::ComboBoxAttachment> (state, paramId, *this);
-    setBounds (x + layout::smallTextOffset, layout::smallY + 9, layout::menuWidth, 24);
+    setBounds (x + row.textOffset, layout::smallY + 9, width, 24);
 }
 
 LowVolumeAmpSimEditor::SpeakerMenu::SpeakerMenu (const lvas::AmpModel& amp, const LowVolumeAmpSimProcessor::AmpControls& controls, APVTS& state)
@@ -82,11 +89,13 @@ LowVolumeAmpSimEditor::AmpPanel::AmpPanel (const lvas::AmpModel& a, const LowVol
     using P = LowVolumeAmpSimProcessor;
     auto addKnob = [&] (const char* name, size_t slot, int x, int y, int radius)
     -> Knob& { return add<Knob> (name, state, P::slotId (slot), own.defaults[slot], popupParent, x, y, radius); };
-    auto addSmallKnob = [&] (const char* name, size_t slot, int x) -> SmallKnob&
-    { return add<SmallKnob> (name, state, P::slotId (slot), own.defaults[slot], popupParent, x); };
+    const auto& row = layout::smallRow (amp);
+    auto addSmallKnob = [&] (const juce::String& name, size_t slot, int x) -> SmallKnob&
+    { return add<SmallKnob> (name, state, P::slotId (slot), own.defaults[slot], popupParent, row, x); };
+    auto addSmallMenu = [&] (const char* name, const juce::StringArray& items, size_t slot, int x, int width) -> SmallMenu&
+    { return add<SmallMenu> (name, items, state, P::slotId (slot), row, x, width); };
     const auto names = lvas::toneKnobNames (amp.toneCircuit);
     const auto slopes = P::slopeNames();
-    const auto& row = layout::smallRow (amp.hasVibrato());
     const auto toneCount = lvas::toneKnobCount (amp.toneCircuit);
     const bool inRow = amp.look == lvas::AmpLookType::kruegerPanel;
     const auto bigCount = layout::bigToneKnobs (toneCount, inRow);
@@ -96,14 +105,32 @@ LowVolumeAmpSimEditor::AmpPanel::AmpPanel (const lvas::AmpModel& a, const LowVol
     AmpLook::setKnobColour (addKnob ("Artifacts", P::artifacts, layout::artifactsX, layout::bigY, layout::artifactsRadius), AmpLook::KnobColour::artifacts);
     addKnob ("Master", P::volume, layout::masterX, layout::bigY, layout::artifactsRadius);
     addSmallKnob ("Low Cut", P::lowCutFreq, row.lowCut);
-    add<SmallMenu> ("Low Cut Slope", slopes, state, P::slotId (P::lowCutSlope), row.lowCut);
+    addSmallMenu ("Low Cut Slope", slopes, P::lowCutSlope, row.lowCut, row.cutMenu);
     addSmallKnob ("High Cut", P::highCutFreq, row.highCut);
-    add<SmallMenu> ("High Cut Slope", slopes, state, P::slotId (P::highCutSlope), row.highCut);
+    addSmallMenu ("High Cut Slope", slopes, P::highCutSlope, row.highCut, row.cutMenu);
 
     if (amp.hasVibrato())
-        vibratoControls = { &addSmallKnob ("Vibrato Speed", P::vibratoSpeed, row.speed),
-                            &add<SmallMenu> ("Vibrato Effect", P::vibratoModeNames(), state, P::slotId (P::vibratoMode), row.speed),
-                            &addSmallKnob ("Vibrato Depth", P::vibratoDepth, row.depth) };
+        effectControls = { &addSmallKnob ("Vibrato Speed", P::vibratoSpeed, row.speed),
+                           &addSmallMenu ("Vibrato Effect", P::vibratoModeNames(), P::vibratoMode, row.speed, row.speedMenu),
+                           &addSmallKnob ("Vibrato Depth", P::vibratoDepth, row.depth) };
+    if (amp.chorus)
+    {
+        effectControls = { &addSmallKnob ("Speed", P::vibratoSpeed, row.speed), &addSmallKnob ("Depth", P::vibratoDepth, row.depth) };
+        addSmallMenu ("Vib/Chorus", P::chorusModeNames(), P::chorusMode, row.speed, row.speedMenu);
+        chorusAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter (P::slotId (P::chorusMode)), [this] (float v)
+        {
+            const auto mode = (lvas::ChorusMode) juce::roundToInt (v);
+            enable (effectControls, mode == lvas::ChorusMode::manual || mode == lvas::ChorusMode::vibrato);
+        });
+        chorusAttachment->sendInitialUpdate();
+    }
+    if (amp.tremolo)
+        effectControls = { &addSmallKnob ("Tremolo Speed", P::vibratoSpeed, row.speed), &addSmallKnob ("Tremolo " + amp.tremolo->knob, P::vibratoDepth, row.depth) };
+    if (amp.reverb)
+    {
+        reverbControls = { &addSmallKnob ("Reverb", P::reverb, row.reverb) };
+        reverbWidth = &addSmallMenu ("Reverb Width", P::reverbWidthNames(), P::reverbWidth, row.reverb, row.reverbMenu);
+    }
 
     if (amp.channels.size() > 1)
     {
@@ -153,7 +180,7 @@ LowVolumeAmpSimEditor::AmpPanel::AmpPanel (const lvas::AmpModel& a, const LowVol
     }
     if (amp.cabinet.hasChoice)
     {
-        cabinetMenu = std::make_unique<SmallMenu> ("Cabinet", P::cabinetNames(), state, P::slotId (P::cabinet), 0);
+        cabinetMenu = std::make_unique<SmallMenu> ("Cabinet", P::cabinetNames(), state, P::slotId (P::cabinet), row, 0, 0);
         cabinetMenu->setBounds (layout::cabinet);
         AmpLook::makeBadge (*cabinetMenu);
     }
@@ -169,11 +196,30 @@ void LowVolumeAmpSimEditor::AmpPanel::showChannel (int index)
     for (size_t i = 0; i < jacks.size(); ++i)
         jacks[i]->setToggleState ((int) i == index, juce::dontSendNotification);
 
-    // The vibrato's controls are dimmed when they do nothing.
-    for (auto* c : vibratoControls)
+    enable (effectControls, channel.vibrato || channel.tremolo);
+    reverbHeard = channel.reverb;
+    updateReverb();
+}
+
+void LowVolumeAmpSimEditor::AmpPanel::showOutputs (int count)
+{
+    if (std::exchange (twoOutputs, count > 1) != twoOutputs)
+        updateReverb();
+}
+
+void LowVolumeAmpSimEditor::AmpPanel::updateReverb()
+{
+    enable (reverbControls, reverbHeard);
+    if (reverbWidth != nullptr)
+        enable ({ reverbWidth }, reverbHeard && twoOutputs);
+}
+
+void LowVolumeAmpSimEditor::AmpPanel::enable (const std::vector<juce::Component*>& these, bool heard)
+{
+    for (auto* c : these)
     {
-        c->setEnabled (channel.vibrato);
-        c->setAlpha (channel.vibrato ? 1.0f : 0.35f);
+        c->setEnabled (heard);
+        c->setAlpha (heard ? 1.0f : 0.35f);
     }
 }
 
@@ -182,10 +228,15 @@ void LowVolumeAmpSimEditor::AmpPanel::showChannel (int index)
 LowVolumeAmpSimEditor::LowVolumeAmpSimEditor (LowVolumeAmpSimProcessor& p)
     : AudioProcessorEditor (&p),
       ampProcessor (p),
-      sensitivity ("Sensitivity", p.getState(), LowVolumeAmpSimProcessor::sensitivityId, 0.0f, *this, layout::threeSmall.sensitivity),
+      sensitivity ("Sensitivity", p.getState(), LowVolumeAmpSimProcessor::sensitivityId, 0.0f, *this, layout::threeSmall, layout::threeSmall.sensitivity),
       // The target for hard playing is -12 dB, where the red begins.
       levelMeter ("LEVEL", { { "-40", -40.0f, 0.05f }, { "-24", -24.0f, 0.4f }, { "-12", -12.0f, 0.75f }, { "0", 0.0f, 1.0f } }, true),
-      gainMeter ("ARTIFACTS dB", { { "-12", -12.0f, 0.0f }, { "0", 0.0f, 0.5f }, { "+12", 12.0f, 1.0f } }, false)
+      gainMeter ("ARTIFACTS dB", { { "-12", -12.0f, 0.0f }, { "0", 0.0f, 0.5f }, { "+12", 12.0f, 1.0f } }, false),
+      ampAttachment (*p.getState().getParameter (LowVolumeAmpSimProcessor::ampParamId), [this] (float v)
+      {
+          ampBox.setSelectedId (juce::roundToInt (v) + 1, juce::dontSendNotification);
+          showSelectedAmp();
+      })
 {
     setOpaque (true);
     for (const auto& amp : p.getAmps())
@@ -194,8 +245,8 @@ LowVolumeAmpSimEditor::LowVolumeAmpSimEditor (LowVolumeAmpSimProcessor& p)
         panels.push_back (std::make_unique<AmpPanel> (amp, p.getControls (panels.size()), p.getState(), *this));
         panels.back()->setLookAndFeel (looks.back().get());
         addChildComponent (*panels.back());
-        ampBox.addItem (amp.name, ampBox.getNumItems() + 1);
     }
+    fillAmpMenu();
 
     AmpLook::makeBadge (ampBox);
     ampBox.setTitle ("Amp");
@@ -217,11 +268,14 @@ LowVolumeAmpSimEditor::LowVolumeAmpSimEditor (LowVolumeAmpSimProcessor& p)
             if (menu != nullptr)
                 addChildComponent (*menu);
 
-    // Also called when the host changes the amp, through the attachment.
-    ampBox.onChange = [this] { showSelectedAmp(); };
-    ampAttachment = std::make_unique<APVTS::ComboBoxAttachment> (p.getState(), LowVolumeAmpSimProcessor::ampParamId, ampBox);
-    showSelectedAmp();
+    ampBox.onChange = [this]
+    {
+        if (const int id = ampBox.getSelectedId(); id > 0)
+            ampAttachment.setValueAsCompleteGesture ((float) (id - 1)); // which shows it
+    };
+    ampAttachment.sendInitialUpdate();
     showEq (p.isShowingEq());
+    timerCallback();
 
     setSize (layout::width, layout::height);
     startTimerHz (30);
@@ -236,9 +290,29 @@ LowVolumeAmpSimEditor::~LowVolumeAmpSimEditor()
         p->setLookAndFeel (nullptr);
 }
 
+// By maker, the first word of the name, with a line between makers. The amps themselves
+// stay in their saved order (see AmpModel::order).
+void LowVolumeAmpSimEditor::fillAmpMenu()
+{
+    const auto& amps = ampProcessor.getAmps();
+    std::vector<size_t> sorted (amps.size());
+    std::iota (sorted.begin(), sorted.end(), (size_t) 0);
+    std::sort (sorted.begin(), sorted.end(), [&] (size_t a, size_t b) { return amps[a].name.compareNatural (amps[b].name) < 0; });
+
+    juce::String lastMaker;
+    for (const auto i : sorted)
+    {
+        const auto maker = amps[i].name.upToFirstOccurrenceOf (" ", false, false);
+        if (lastMaker.isNotEmpty() && maker != lastMaker)
+            ampBox.addSeparator();
+        ampBox.addItem (amps[i].name, (int) i + 1);
+        lastMaker = maker;
+    }
+}
+
 void LowVolumeAmpSimEditor::showSelectedAmp()
 {
-    const auto selected = (size_t) juce::jlimit (0, (int) panels.size() - 1, ampBox.getSelectedItemIndex());
+    const auto selected = (size_t) juce::jlimit (0, (int) panels.size() - 1, ampBox.getSelectedId() - 1);
     for (size_t i = 0; i < panels.size(); ++i)
         panels[i]->setVisible (i == selected);
     // The shared controls sit where this amp's layout has room.
@@ -246,7 +320,8 @@ void LowVolumeAmpSimEditor::showSelectedAmp()
     const int meterShift = looks[selected]->raisesMeters() ? layout::meterShift : 0;
     levelMeter.setBounds (layout::levelMeter.translated (0, meterShift));
     gainMeter.setBounds (layout::gainMeter.translated (0, meterShift));
-    sensitivity.setCentrePosition (layout::smallRow (amp.hasVibrato()).sensitivity + sensitivity.getWidth() / 2 - (layout::smallRadius + 8), sensitivity.getBounds().getCentreY());
+    const auto& row = layout::smallRow (amp);
+    sensitivity.placeAt (row, row.sensitivity);
 
     placeBadges();
 
@@ -295,6 +370,8 @@ void LowVolumeAmpSimEditor::timerCallback()
     if (eqView.isVisible() != ampProcessor.isShowingEq()) // a project was loaded
         showEq (ampProcessor.isShowingEq());
     updateEqCurve();
+    for (auto& panel : panels)
+        panel->showOutputs (ampProcessor.getTotalNumOutputChannels());
     if (eqView.isVisible())
         eqView.updateSpectra (ampProcessor.getInputTap(), ampProcessor.getOutputTap(), ampProcessor.getCurrentRate());
 

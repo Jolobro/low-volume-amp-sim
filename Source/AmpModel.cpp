@@ -2,6 +2,34 @@
 
 namespace lvas
 {
+namespace
+{
+// Reads numbers that have to be above 0.
+juce::Result readNumbers (const juce::var& json, const juce::String& what, std::initializer_list<std::pair<const char*, double*>> numbers)
+{
+    for (auto [key, value] : numbers)
+    {
+        *value = json[key];
+        if (*value <= 0.0)
+            return juce::Result::fail (what + " needs a '" + key + "' above 0");
+    }
+    return juce::Result::ok();
+}
+
+// An effect's "channels": the inputs that have it. Without a list, all do.
+juce::Result markChannels (const juce::var& json, const juce::String& what, std::vector<AmpChannel>& channels, bool AmpChannel::* has)
+{
+    const auto* listed = json["channels"].getArray();
+    for (auto& c : channels)
+        c.*has = listed == nullptr || listed->contains (c.name);
+    if (listed != nullptr)
+        for (const auto& name : *listed)
+            if (std::none_of (channels.begin(), channels.end(), [&] (const AmpChannel& c) { return c.name == name.toString(); }))
+                return juce::Result::fail (what + " names an unknown channel '" + name.toString() + "'");
+    return juce::Result::ok();
+}
+} // namespace
+
 juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
 {
     out.id = json["id"].toString();
@@ -142,6 +170,66 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
         *value = artifacts[key];
         if (*value < 0.0 || *value > 12.0)
             return juce::Result::fail (out.id + ": artifacts '" + key + "' must be 0 to 12 dB");
+    }
+
+    out.chorus.reset();
+    if (const auto chorus = json["chorus"]; chorus.isObject())
+    {
+        ChorusModel model;
+        if (const auto r = readNumbers (chorus, out.id + ": chorus", { { "fixedHz", &model.fixedHz }, { "shortestMs", &model.shortestMs }, { "longestMs", &model.longestMs },
+                                                                       { "vibratoCents", &model.vibratoCents }, { "vibratoSweepMs", &model.vibratoSweepMs } }); r.failed())
+            return r;
+        if (model.shortestMs < 0.5 || model.longestMs < model.shortestMs || model.vibratoSweepMs > model.longestMs)
+            return juce::Result::fail (out.id + ": the chorus's delays are out of range");
+        if (const auto r = parseVoice (chorus, model.tone); r.failed())
+            return juce::Result::fail (out.id + " chorus: " + r.getErrorMessage());
+        out.chorus = std::move (model);
+    }
+
+    out.reverb.reset();
+    if (const auto reverb = json["reverb"]; reverb.isObject())
+    {
+        const auto what = out.id + ": reverb";
+        ReverbModel model;
+        const auto type = reverb["type"].toString();
+        if (type != "spring" && type != "hall")
+            return juce::Result::fail (what + " 'type' must be spring or hall");
+        model.isSpring = type == "spring";
+        if (const auto r = readNumbers (reverb, what, { { "seconds", &model.seconds }, { "topHz", &model.topHz }, { "bassHz", &model.bassHz } }); r.failed())
+            return r;
+        model.fullDb = reverb["fullDb"];
+        model.stereo = reverb["stereo"];
+        if (const auto* delays = reverb["delaysMs"].getArray())
+            for (const auto& ms : *delays)
+                model.delaysMs.push_back (ms);
+        if (model.isSpring && (model.delaysMs.empty() || model.delaysMs.size() > 3 || *std::min_element (model.delaysMs.begin(), model.delaysMs.end()) < 10.0
+                               || *std::max_element (model.delaysMs.begin(), model.delaysMs.end()) > 40.0 * 1.05))
+            return juce::Result::fail (what + " needs 'delaysMs' for one to three springs, 10 to 42 ms each");
+        if (const auto r = markChannels (reverb, what, out.channels, &AmpChannel::reverb); r.failed())
+            return r;
+        out.reverb = std::move (model);
+    }
+
+    out.tremolo.reset();
+    if (const auto tremolo = json["tremolo"]; tremolo.isObject())
+    {
+        const auto what = out.id + ": tremolo";
+        TremoloModel model;
+        model.knob = tremolo["knob"].toString();
+        if (model.knob.isEmpty())
+            return juce::Result::fail (what + " has no 'knob'");
+        if (const auto r = readNumbers (tremolo, what, { { "speedHz", &model.speedHz }, { "hardness", &model.hardness }, { "onMs", &model.onMs }, { "offMs", &model.offMs } }); r.failed())
+            return r;
+        const auto* curve = tremolo["curve"].getArray();
+        if (curve == nullptr || curve->size() != (int) model.curve.size())
+            return juce::Result::fail (what + "'s 'curve' needs a pair for each of 0 to 10");
+        for (size_t i = 0; i < model.curve.size(); ++i)
+            for (size_t k = 0; k < 2; ++k)
+                if ((model.curve[i][k] = (*curve)[(int) i][(int) k]) < 0.0)
+                    return juce::Result::fail (what + "'s 'curve' can't go below 0");
+        if (const auto r = markChannels (tremolo, what, out.channels, &AmpChannel::tremolo); r.failed())
+            return r;
+        out.tremolo = std::move (model);
     }
 
     juce::StringArray channelNames;

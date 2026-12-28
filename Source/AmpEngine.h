@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AmpModel.h"
+#include "Chorus.h"
 #include "CutFilter.h"
 #include "Vibrato.h"
 
@@ -13,6 +14,9 @@ struct AmpSettings
     int speaker = 0; // which of the amp's speakers
     bool closedBack = false; // the 4x12 instead of an open-backed combo; only amps with the choice
     VibratoSettings vibrato; // heard on the Vibrato channel only
+    ChorusSettings chorus; // these three only on amps that have them, and channels that do
+    ReverbSettings reverb;
+    TremoloSettings tremolo;
     ToneKnobs tone {};
     bool bright = false; // only amps with a Bright switch
     bool contour = false; // likewise
@@ -34,7 +38,7 @@ double rollOffAmount (double highCutHz, int highCutSlope, double recordedHighCut
 
 // Every filter in an amp's path at these settings: tone controls, voice and cuts,
 // exactly as the audio runs through them. Leaves out plain level (the voice's
-// output gain and Master, but not a speaker's or cabinet's, so those can be compared), Drive, and what keeps moving: Artifacts and the vibrato.
+// output gain and Master, but not a speaker's or cabinet's, so those can be compared), Drive, and what keeps moving: Artifacts and the effects.
 std::vector<Biquad> designEqCurve (const AmpModel&, const AmpSettings&, double sampleRate);
 
 // An amp as it was recorded: tone knobs at their reference and the main voice's own
@@ -42,25 +46,30 @@ std::vector<Biquad> designEqCurve (const AmpModel&, const AmpSettings&, double s
 AmpSettings defaultSettings (const AmpModel&);
 
 // One amp's whole signal path: vibrato circuit (on that channel only), tone controls (with Drive's stages
-// around them), Artifacts, the channel's voice, the speaker's change to it and the cabinet's, then Low Cut and High Cut, then Master volume.
+// around them), Artifacts, the channel's voice, the speaker's change to it and the cabinet's, then Low Cut and High Cut, then
+// its reverb, tremolo and chorus, then Master volume.
 class AmpEngine
 {
 public:
-    void prepare (const AmpModel&, double sampleRate, int numChannels, const AmpSettings&);
+    // numOutputs: 2 with one channel in gives both sides the same sound, or a chorus its two speakers. 0 for as many as go in.
+    void prepare (const AmpModel&, double sampleRate, int numChannels, const AmpSettings&, int numOutputs = 0);
 
     // Starts afresh at these settings, for when the amp has been idle.
     void restart (const AmpSettings&);
 
+    // numChannels: those going in or coming out, whichever is more.
     void process (float* const* channels, int numChannels, int numSamples, const AmpSettings&) noexcept;
 
     const ArtifactsStage& getArtifacts() const noexcept { return artifacts; }
 
 private:
     void prepareCuts (const AmpSettings&);
+    ReverbSettings reverbOn (const AmpSettings&) const noexcept; // none on a channel without it
+    TremoloSettings tremoloOn (const AmpSettings&) const noexcept;
     void processDriven (float* const* channels, int numChannels, int numSamples, const AmpSettings&) noexcept;
 
     double sampleRate = 48000.0;
-    int channelCount = 1; // audio channels
+    int channelCount = 1, outputCount = 1; // audio channels
     std::vector<AmpChannel> inputs;
     double lowCutQ = 1.0, highCutQ = 1.0, recordedHighCutHz = highCutMaxHz;
 
@@ -104,6 +113,9 @@ private:
     // Two one-pole smoothers in series, so the level moves without a corner.
     double volumeA = 1.0, volume = 1.0, volumeCoeff = 1.0;
     CutFilter lowCut { BandType::lowCut }, highCut { BandType::highCut };
+    std::optional<ReverbStage> reverb;
+    std::optional<TremoloStage> tremolo;
+    std::optional<ChorusStage> chorus;
 };
 
 // Every amp, with a short crossfade when switching between them. Only the
@@ -112,7 +124,7 @@ class AmpSelector
 {
 public:
     void prepare (const std::vector<AmpModel>&, double sampleRate, int maxBlock, int numChannels,
-                  int selected, const std::vector<AmpSettings>&);
+                  int selected, const std::vector<AmpSettings>&, int numOutputs = 0); // as for one amp
     void process (float* const* channels, int numChannels, int numSamples,
                   int selected, const std::vector<AmpSettings>&) noexcept;
 

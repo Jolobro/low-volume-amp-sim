@@ -191,6 +191,46 @@
       }
     ]
   },
+  "reverb": {
+    "source": "Not measured. See Tools/derive_effects.py.",
+    "type": "hall",
+    "seconds": 2.2,
+    "topHz": 7000,
+    "bassHz": 120,
+    "fullDb": 0,
+    "stereo": true
+  },
+  "chorus": {
+    "source": "The Boss CE-1's circuit, which came from the JC-120. Not measured on a JC-40. See Tools/derive_chorus.py.",
+    "fixedHz": 0.77,
+    "shortestMs": 1.43,
+    "longestMs": 4.39,
+    "vibratoCents": 57,
+    "vibratoSweepMs": 2.55,
+    "outputGainDb": 0.12,
+    "bands": [
+      {
+        "type": "highCut",
+        "freq": 8300,
+        "q": 1.0,
+        "slope": 30
+      },
+      {
+        "type": "bell",
+        "freq": 8210,
+        "q": 1.525,
+        "gain": -6.53,
+        "slope": 12
+      },
+      {
+        "type": "bell",
+        "freq": 1808,
+        "q": 0.7,
+        "gain": 1.1,
+        "slope": 12
+      }
+    ]
+  },
   "speakers": [
     {
       "name": "Roland Heavy-Duty",

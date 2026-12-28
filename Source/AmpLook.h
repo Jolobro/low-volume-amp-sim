@@ -57,9 +57,14 @@ inline const juce::Point<int> panelLamp { 920, 180 };
 // Small knobs, with their text to the right.
 constexpr int dividerY = 234, smallY = 290, smallRadius = 23;
 constexpr int smallTextOffset = 46, menuWidth = 98;
-struct SmallRow { int lowCut, highCut, sensitivity, speed, depth; };
-constexpr SmallRow threeSmall { 145, 445, 745, 0, 0 }, fiveSmall { 74, 258, 442, 632, 816 }; // without and with vibrato
-constexpr const SmallRow& smallRow (bool vibrato) { return vibrato ? fiveSmall : threeSmall; }
+struct SmallRow { int lowCut, highCut, sensitivity, reverb, speed, depth, radius = smallRadius, textOffset = smallTextOffset, cutMenu = menuWidth, reverbMenu = menuWidth, speedMenu = menuWidth; }; // 0 if it isn't there
+constexpr SmallRow threeSmall { 145, 445, 745, 0, 0, 0 }, fourSmall { 94, 328, 562, 780, 0, 0 }, fiveSmall { 74, 258, 442, 0, 632, 816 };
+// Six only fit a size smaller. The chorus has a menu under Speed, and the tremolos have a longer name for Depth.
+constexpr SmallRow sixWithChorus { 62, 219, 376, 526, 676, 858, 20, 40, 90, 78, 110 }, sixWithTremolo { 62, 222, 382, 536, 690, 822, 20, 40, 90, 80 };
+inline const SmallRow& smallRow (const lvas::AmpModel& amp)
+{
+    return amp.reverb ? amp.chorus ? sixWithChorus : amp.hasSpeedAndDepth() ? sixWithTremolo : fourSmall : amp.hasSpeedAndDepth() ? fiveSmall : threeSmall;
+}
 } // namespace layout
 
 class AmpLook final : public juce::LookAndFeel_V4
@@ -81,6 +86,7 @@ public:
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override;
+    juce::PopupMenu::Options getOptionsForComboBoxPopupMenu (juce::ComboBox&, juce::Label&) override;
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool hover, bool down) override;
     juce::Font getTextButtonFont (juce::TextButton&, int) override;
     juce::Font getSliderPopupFont (juce::Slider&) override;
@@ -111,7 +117,9 @@ private:
     bool vox, voxGrey, mesa, rack, blackface, // the rack shares much of the Mesa's style, so it sets 'mesa' too
          hotRod, jazz, krueger, hiwatt,
          orange, whitePiping, blackCloth, plexi, // the Orange and the 1980s and 1990s Marshalls share the plexi's light panel, so they set 'plexi' too
-         vibrato, bright, contour, extraKnob;
+         bright, contour, extraKnob;
+    layout::SmallRow small;
+    juce::String depthName;
     int numCones;
     juce::StringArray modelWords; // the name without the maker's
     size_t toneCount;

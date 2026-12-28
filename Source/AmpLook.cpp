@@ -197,10 +197,11 @@ AmpLook::AmpLook (const lvas::AmpModel& amp)
       whitePiping (amp.look == lvas::AmpLookType::jcmPanel),
       blackCloth (amp.look == lvas::AmpLookType::goldPanel || whitePiping),
       plexi (amp.look == lvas::AmpLookType::plexiPanel || orange || blackCloth),
-      vibrato (amp.hasVibrato()),
       bright (lvas::hasBrightSwitch (amp.toneCircuit)),
       contour (lvas::hasContourSwitch (amp.toneCircuit)),
       extraKnob (lvas::toneKnobCount (amp.toneCircuit) > 3 && ! krueger),
+      small (layout::smallRow (amp)),
+      depthName (amp.depthName()),
       numCones (amp.numCones),
       modelWords (juce::StringArray::fromTokens (amp.name.fromFirstOccurrenceOf (" ", false, false), false)),
       toneCount (lvas::toneKnobCount (amp.toneCircuit)),
@@ -693,14 +694,13 @@ void AmpLook::drawBackground (juce::Graphics& g) const
     g.setColour (panelInk.withAlpha (blackface ? 0.9f : 0.3f));
     g.fillRect ((float) layout::panel.getX() + 36.0f, (float) layout::dividerY, (float) layout::panel.getWidth() - 72.0f, 1.0f);
 
-    const auto& row = layout::smallRow (vibrato);
-    for (auto [x, text] : { std::pair { row.lowCut, "Low Cut" }, std::pair { row.highCut, "High Cut" }, std::pair { row.sensitivity, "Sensitivity" },
-                            std::pair { row.speed, "Speed" }, std::pair { row.depth, "Depth" } })
+    for (auto [x, text] : std::initializer_list<std::pair<int, juce::String>> { { small.lowCut, "Low Cut" }, { small.highCut, "High Cut" }, { small.sensitivity, "Sensitivity" },
+                                                                                 { small.reverb, "Reverb" }, { small.speed, "Speed" }, { small.depth, depthName } })
     {
         if (x == 0)
             continue;
-        drawTicks (g, x, layout::smallY, layout::smallRadius, false);
-        drawLettering (g, text, 16.0f, { x + layout::smallTextOffset, layout::smallY - 33, 150, 20 }, juce::Justification::centredLeft);
+        drawTicks (g, x, layout::smallY, small.radius, false);
+        drawLettering (g, text, small.radius < layout::smallRadius ? 14.5f : 16.0f, { x + small.textOffset, layout::smallY - 33, 150, 20 }, juce::Justification::centredLeft);
     }
 
     // Grille.
@@ -1107,6 +1107,12 @@ juce::Font AmpLook::getComboBoxFont (juce::ComboBox& box)
     if (box.getProperties()["badge"] && (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi) && box.getTitle() != "Amp")
         return labelFont (hotRod ? 14.5f : 17.0f); // only the amp's name is in its lettering
     return box.getProperties()["badge"] ? nameFont ((float) box.getHeight() * 0.35f + 8.5f) : sans (13.5f);
+}
+
+// Rows are normally as tall as the box, which makes the badges' long menus scroll.
+juce::PopupMenu::Options AmpLook::getOptionsForComboBoxPopupMenu (juce::ComboBox& box, juce::Label& label)
+{
+    return LookAndFeel_V4::getOptionsForComboBoxPopupMenu (box, label).withStandardItemHeight (juce::jmin (label.getHeight(), 24));
 }
 
 void AmpLook::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour&, bool hover, bool down)

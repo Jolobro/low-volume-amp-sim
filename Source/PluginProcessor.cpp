@@ -47,6 +47,9 @@ constexpr std::array<SlotInfo, LowVolumeAmpSimProcessor::numSlots> slots { {
     { "vibratoDepth", 6, "Vibrato Depth" },
     { "cabinet", 18, "Cabinet" },
     { "drive", 19, "Drive" },
+    { "chorusMode", 20, "Vib/Chorus" },
+    { "reverb", 21, "Reverb" },
+    { "reverbWidth", 21, "Reverb Width" },
 } };
 
 // Which knob a tone control is, so that Knob 3 is Bass on every amp.
@@ -199,6 +202,28 @@ std::vector<LowVolumeAmpSimProcessor::AmpControls> LowVolumeAmpSimProcessor::cre
             use (vibratoSpeed, 6.0f);
             use (vibratoDepth, 7.0f);
         }
+        c.defaults[chorusMode] = (float) lvas::ChorusMode::off;
+        if (amp.chorus)
+        {
+            // Speed and Depth start where Manual sounds as Fixed does.
+            use (chorusMode, c.defaults[chorusMode]);
+            use (vibratoSpeed, (float) amp.chorus->fixedHz, "chorusSpeed");
+            use (vibratoDepth, 10.0f, "chorusDepth");
+            c.names[vibratoSpeed] = "Vib/Chorus Speed";
+            c.names[vibratoDepth] = "Vib/Chorus Depth";
+        }
+        if (amp.tremolo)
+        {
+            use (vibratoSpeed, (float) amp.tremolo->speedHz, "tremoloSpeed");
+            use (vibratoDepth, 0.0f, "tremoloDepth"); // off
+            c.names[vibratoSpeed] = "Tremolo Speed";
+            c.names[vibratoDepth] = "Tremolo " + amp.tremolo->knob;
+        }
+        if (amp.reverb)
+        {
+            use (reverb, 0.0f); // likewise
+            use (reverbWidth, amp.reverb->stereo ? 1.0f : 0.0f);
+        }
         if (amp.cabinet.hasChoice)
             use (cabinet, amp.cabinet.builtClosed ? 1.0f : 0.0f);
 
@@ -244,7 +269,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
 
     // Version hints mark when a parameter was added (1 cuts, 2 AC30 tone, 3 amp choice,
     // 4 Artifacts, 5 Master, 6 channels and vibrato, 7 speakers, 17 one set of controls for
-    // every amp, replacing the other amps' own, 18 cabinets, 19 Drive), so hosts keep earlier ones in order.
+    // every amp, replacing the other amps' own, 18 cabinets, 19 Drive, 20 chorus, 21 reverb), so hosts keep earlier ones in order.
     layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ampParamId, 3 }, "Amp", ampNames, 0,
                                                               juce::AudioParameterChoiceAttributes().withMeta (true))); // it moves the others
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { sensitivityId, 4 }, "Sensitivity",
@@ -293,6 +318,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
     addFloat (vibratoDepth, knobRange, knobAttrs);
     addChoice (cabinet, cabinetNames());
     addFloat (drive, knobRange, knobAttrs);
+    addChoice (chorusMode, chorusModeNames());
+    addFloat (reverb, knobRange, knobAttrs);
+    addChoice (reverbWidth, reverbWidthNames());
     return layout;
 }
 
@@ -397,6 +425,12 @@ lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const
         s.vibrato.speedHz = value (vibratoSpeed);
         s.vibrato.depth = value (vibratoDepth) / 10.0;
     }
+    if (own.used[chorusMode])
+        s.chorus = { (lvas::ChorusMode) juce::jlimit (0, 3, juce::roundToInt (value (chorusMode))), value (vibratoSpeed), value (vibratoDepth) / 10.0 };
+    if (own.used[reverb])
+        s.reverb = { value (reverb) / 10.0, on (reverbWidth) };
+    if (amp.tremolo)
+        s.tremolo = { value (vibratoSpeed), value (vibratoDepth) / 10.0 };
     for (size_t k = 0; k < lvas::toneKnobCount (amp.toneCircuit); ++k)
         s.tone[k] = value (own.toneSlots[k]) / 10.0;
     s.bright = on (switch1);
@@ -416,6 +450,13 @@ lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const
     return s;
 }
 
+double LowVolumeAmpSimProcessor::getTailLengthSeconds() const
+{
+    const auto index = (size_t) getSelectedAmp();
+    const auto& amp = amps[index];
+    return amp.reverb && readSettings (index).reverb.level > 0.0 ? amp.reverb->seconds : 0.1;
+}
+
 void LowVolumeAmpSimProcessor::readAllSettings() noexcept
 {
     activeAmp = selectedAmp.load();
@@ -428,21 +469,18 @@ void LowVolumeAmpSimProcessor::prepareToPlay (double sampleRate, int samplesPerB
 {
     playingLevel.prepare (sampleRate);
     readAllSettings();
-    selector.prepare (amps, sampleRate, samplesPerBlock, juce::jmax (1, getTotalNumInputChannels()), getSelectedAmp(), settings);
+    selector.prepare (amps, sampleRate, samplesPerBlock, juce::jmax (1, getTotalNumInputChannels()), getSelectedAmp(), settings, getTotalNumOutputChannels());
 }
 
-// Mono in / mono out is the main layout (per the plan). Stereo in / stereo out
-// is also allowed so the plugin loads on stereo tracks; each channel is
-// processed the same way.
+// Mono in / mono out is the main layout (per the plan). Mono in / stereo out gives
+// the Jazz Chorus its two speakers; the other amps are the same on both sides.
+// Stereo in / stereo out also works, so the plugin loads on stereo tracks: each
+// side goes through an amp of its own.
 bool LowVolumeAmpSimProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    const auto in  = layouts.getMainInputChannelSet();
-    const auto out = layouts.getMainOutputChannelSet();
-
-    if (in != out)
-        return false;
-
-    return out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo();
+    const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
+    const auto in = layouts.getMainInputChannelSet(), out = layouts.getMainOutputChannelSet();
+    return (in == mono && (out == mono || out == stereo)) || (in == stereo && out == stereo);
 }
 
 void LowVolumeAmpSimProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -463,8 +501,8 @@ void LowVolumeAmpSimProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     playing.compare_exchange_strong (known, playingLevel.process (buffer.getArrayOfReadPointers(), getTotalNumInputChannels(), numSamples, start));
 
     readAllSettings();
-    selector.process (buffer.getArrayOfWritePointers(), getTotalNumInputChannels(), numSamples, getSelectedAmp(), settings);
-    outputTap.push (buffer, getTotalNumInputChannels(), numSamples);
+    selector.process (buffer.getArrayOfWritePointers(), getTotalNumOutputChannels(), numSamples, getSelectedAmp(), settings);
+    outputTap.push (buffer, getTotalNumOutputChannels(), numSamples);
 
     const auto& artifacts = selector.getArtifacts();
     meterLevelDb.store ((float) artifacts.getLevelDb(), std::memory_order_relaxed);

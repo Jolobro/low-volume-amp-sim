@@ -1,7 +1,7 @@
 // Checks the plugin's parameters: one shared set that follows the selected amp, while
 // every amp keeps its own settings. Prints them, then runs the checks.
 //
-// PluginTest images DIR [AMP ...] draws the window for each amp instead, with the grille and with the EQ curve, as in Design/.
+// PluginTest images DIR [AMP ...] [CONTROL=VALUE ...] draws the window for each amp instead, with the grille and with the EQ curve, as in Design/.
 #include "../Source/PluginProcessor.h"
 #include <iostream>
 #include <thread>
@@ -73,8 +73,16 @@ static void onAudioThread (P& p, std::function<void()> change)
     }).join();
 }
 
-static int drawImages (const juce::File& folder, const juce::StringArray& amps)
+static int drawImages (const juce::File& folder, juce::StringArray amps)
 {
+    juce::StringPairArray controls;
+    for (int i = amps.size(); --i >= 0;)
+        if (amps[i].contains ("="))
+        {
+            controls.set (amps[i].upToFirstOccurrenceOf ("=", false, false), amps[i].fromFirstOccurrenceOf ("=", false, false));
+            amps.remove (i);
+        }
+
     P p;
     p.setPlayConfigDetails (1, 1, 48000.0, 64);
     p.prepareToPlay (48000.0, 64);
@@ -88,6 +96,8 @@ static int drawImages (const juce::File& folder, const juce::StringArray& amps)
             p.setShowingEq (eq);
             set (p, "amp", (float) i);
             runMessages();
+            for (const auto& id : controls.getAllKeys())
+                set (p, id, controls[id].getFloatValue());
             const std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
             runMessages();
             const auto file = folder.getChildFile (amp.id + (eq ? "-eq.png" : ".png"));
@@ -246,6 +256,127 @@ int main (int argc, char** argv)
         check (isAbout (*a, -4.5) && isAbout (*soft, -4.5), "a few seconds of something much louder do change it");
     }
 
+    std::cout << "Chorus\n";
+    choose (jc);
+    check (p.readSettings (jc).chorus.mode == lvas::ChorusMode::off, "the JC-40 starts with it off");
+    check (nameOf (p, P::vibratoSpeed) == "Vib/Chorus Speed" && near (get (p, "vibratoSpeed"), p.getAmps()[jc].chorus->fixedHz) && near (get (p, "vibratoDepth"), 10.0),
+           "and Speed and Depth where Fixed is");
+    set (p, "chorusMode", (float) lvas::ChorusMode::manual);
+    set (p, "vibratoSpeed", 3.0f);
+    choose (ac30);
+    check (nameOf (p, P::vibratoSpeed) == "Vibrato Speed" && near (get (p, "vibratoSpeed"), 6.0), "the AC30 has a Speed of its own");
+    {
+        juce::MemoryBlock block;
+        p.getStateInformation (block);
+        P r;
+        r.setStateInformation (block.getData(), (int) block.getSize());
+        const auto s = r.readSettings (jc).chorus;
+        check (s.mode == lvas::ChorusMode::manual && near (s.speedHz, 3.0) && near (s.depth, 1.0) && near (r.readSettings (ac30).vibrato.speedHz, 6.0), "and they're saved");
+    }
+
+    std::cout << "Mono and stereo\n";
+    {
+        const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
+        auto allows = [&p] (const juce::AudioChannelSet& in, const juce::AudioChannelSet& out)
+        {
+            juce::AudioProcessor::BusesLayout layout;
+            layout.inputBuses.add (in);
+            layout.outputBuses.add (out);
+            return p.checkBusesLayoutSupported (layout);
+        };
+        check (allows (mono, mono) && allows (mono, stereo) && allows (stereo, stereo) && ! allows (stereo, mono), "it loads as mono, mono to stereo, and stereo");
+
+        // The same noise through a fresh plugin.
+        auto play = [] (size_t amp, lvas::ChorusMode mode, int ins, int outs)
+        {
+            P plugin;
+            plugin.setPlayConfigDetails (ins, outs, 48000.0, 64);
+            set (plugin, "amp", (float) amp);
+            set (plugin, "chorusMode", (float) mode);
+            plugin.prepareToPlay (48000.0, 64);
+            juce::Random noise (7);
+            std::vector<std::vector<float>> heard ((size_t) outs);
+            juce::AudioBuffer<float> buffer (juce::jmax (ins, outs), 64);
+            juce::MidiBuffer midi;
+            for (int block = 0; block < 150; ++block)
+            {
+                for (int i = 0; i < 64; ++i)
+                {
+                    const float v = 0.2f * (noise.nextFloat() - 0.5f);
+                    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                        buffer.setSample (ch, i, v);
+                }
+                plugin.processBlock (buffer, midi);
+                for (int ch = 0; ch < outs; ++ch)
+                    heard[(size_t) ch].insert (heard[(size_t) ch].end(), buffer.getReadPointer (ch), buffer.getReadPointer (ch) + 64);
+            }
+            return heard;
+        };
+        const auto one = play (twin, lvas::ChorusMode::fixed, 1, 1), two = play (twin, lvas::ChorusMode::fixed, 1, 2);
+        check (two[0] == one[0] && two[1] == one[0], "an amp without a chorus is the same on both sides, and as in mono");
+        const auto off = play (jc, lvas::ChorusMode::off, 1, 2), on = play (jc, lvas::ChorusMode::fixed, 1, 2), mixed = play (jc, lvas::ChorusMode::fixed, 1, 1);
+        check (off[0] == play (jc, lvas::ChorusMode::off, 1, 1)[0] && off[1] == off[0], "so is the JC-40 with its chorus off");
+        check (on[0] == off[0] && on[1] != off[1], "with it on, the left is still the amp and the right is the effect");
+        check (mixed[0] != off[0], "and in mono it's heard too");
+        check (play (jc, lvas::ChorusMode::fixed, 2, 2) == on, "a stereo track with the same on both sides sounds the same");
+    }
+
+    std::cout << "Reverb and tremolo\n";
+    {
+        const auto deluxe = ampIndex (p, "deluxereverb"), bluesbreaker = ampIndex (p, "bluesbreaker");
+        bool off = true, widths = true;
+        for (size_t i = 0; i < p.getAmps().size(); ++i)
+        {
+            const auto s = p.readSettings (i);
+            off = off && s.reverb.level <= 0.0 && s.tremolo.depth <= 0.0;
+            widths = widths && s.reverb.stereo == (i == jc);
+        }
+        check (off, "every amp starts without");
+        check (widths, "the springs start in mono, as they are, and the JC-40's in stereo");
+        check (near (p.getTailLengthSeconds(), 0.1), "so there's no tail to wait for");
+
+        choose (deluxe);
+        check (nameOf (p, P::vibratoDepth) == "Tremolo Intensity" && nameOf (p, P::vibratoSpeed) == "Tremolo Speed" && near (get (p, "vibratoSpeed"), 5.0), "Speed and Depth are the tremolo's on the Deluxe Reverb");
+        set (p, "reverb", 4.0f);
+        set (p, "reverbWidth", 1.0f);
+        set (p, "vibratoDepth", 6.0f);
+        check (p.getTailLengthSeconds() > 3.0, "with Reverb up the host waits for it");
+        choose (bluesbreaker);
+        check (nameOf (p, P::reverb) == "Reverb (not used)" && near (get (p, "vibratoDepth"), 0.0) && near (p.getTailLengthSeconds(), 0.1), "the Bluesbreaker has a tremolo of its own, and no reverb");
+        choose (ac30);
+        check (nameOf (p, P::vibratoDepth) == "Vibrato Depth" && near (get (p, "vibratoDepth"), 7.0), "the AC30's vibrato is as it was");
+        juce::MemoryBlock block;
+        p.getStateInformation (block);
+        P r;
+        r.setStateInformation (block.getData(), (int) block.getSize());
+        const auto s = r.readSettings (deluxe);
+        check (near (s.reverb.level, 0.4) && s.reverb.stereo && near (s.tremolo.depth, 0.6) && near (r.readSettings (twin).reverb.level, 0.0), "and they're saved");
+
+        auto play = [] (size_t amp, float width)
+        {
+            P plugin;
+            plugin.setPlayConfigDetails (1, 2, 48000.0, 64);
+            set (plugin, "amp", (float) amp);
+            set (plugin, "reverb", 5.0f);
+            set (plugin, "reverbWidth", width);
+            plugin.prepareToPlay (48000.0, 64);
+            juce::Random noise (7);
+            juce::AudioBuffer<float> buffer (2, 64);
+            juce::MidiBuffer midi;
+            double difference = 0;
+            for (int i = 0; i < 400; ++i)
+            {
+                for (int n = 0; n < 64; ++n)
+                    buffer.setSample (0, n, 0.2f * (noise.nextFloat() - 0.5f));
+                plugin.processBlock (buffer, midi);
+                for (int n = 0; n < 64; ++n)
+                    difference = std::max (difference, (double) std::abs (buffer.getSample (0, n) - buffer.getSample (1, n)));
+            }
+            return difference;
+        };
+        check (play (twin, 0.0f) <= 0.0 && play (twin, 1.0f) > 0.001, "Mono is the same on both sides and Stereo isn't");
+    }
+
     std::cout << "Automation\n";
     onAudioThread (p, [&] { set (p, "treble", 3.0f); set (p, "amp", (float) jc); });
     check (near (p.readSettings (jc).tone[0], 0.3) && near (p.readSettings (twin).tone[0], 0.8), "knob then amp in one block: the new amp's");
@@ -275,6 +406,10 @@ int main (int argc, char** argv)
     for (size_t i = 0; i < q.getAmps().size(); ++i)
         clean = clean && juce::exactlyEqual (q.readSettings (i).drive, 0.0);
     check (clean, "and every amp clean, since it knows no Drive");
+    bool plain = q.readSettings (jc).chorus.mode == lvas::ChorusMode::off;
+    for (size_t i = 0; i < q.getAmps().size(); ++i)
+        plain = plain && q.readSettings (i).reverb.level <= 0.0 && q.readSettings (i).tremolo.depth <= 0.0;
+    check (plain, "and no chorus, reverb or tremolo");
     check (near (t.playingDb, lvas::typicalPlayingDb), "and the typical playing level");
     check (near (get (q, "treble"), 6.0) && near (get (q, "mid"), 1.0) && near (get (q, "sensitivity"), 3.0) && q.isShowingEq(), "and its controls");
     check (near (q.readSettings (ac30).tone[0], 0.7) && near (q.readSettings (ac30).tone[2], 0.4) && near (q.readSettings (gk).tone[2], 0.8), "and the other amps");
@@ -289,6 +424,71 @@ int main (int argc, char** argv)
         choose (gk);
         p.getStateInformation (after);
         check (before == after, "going through every amp with it open changes nothing");
+
+        // A control of the selected amp's, wherever it is in the window.
+        std::function<juce::Component* (juce::Component&, const juce::String&)> find = [&find] (juce::Component& in, const juce::String& title) -> juce::Component*
+        {
+            if (in.getTitle() == title)
+                return &in;
+            for (auto* c : in.getChildren())
+                if (c->isVisible())
+                    if (auto* found = find (*c, title))
+                        return found;
+            return nullptr;
+        };
+        choose (jc);
+        const auto* speed = find (*editor, "Speed");
+        bool right = speed != nullptr;
+        for (int mode = 0; mode < 4 && right; ++mode)
+        {
+            set (p, "chorusMode", (float) mode);
+            runMessages();
+            right = speed->isEnabled() == (mode == (int) lvas::ChorusMode::vibrato || mode == (int) lvas::ChorusMode::manual);
+        }
+        check (right, "the JC-40's Speed and Depth are dimmed when they do nothing");
+        choose (ampIndex (p, "deluxereverb"));
+        for (float channel : { 0.0f, 1.0f })
+        {
+            set (p, "channel", channel);
+            runMessages();
+            for (const char* title : { "Reverb", "Tremolo Speed", "Tremolo Intensity" })
+                if (const auto* c = find (*editor, title); c == nullptr || c->isEnabled() != (channel < 0.5f))
+                    right = false;
+            if (const auto* c = find (*editor, "Reverb Width"); c == nullptr || c->isEnabled())
+                right = false; // there's only one output here
+        }
+        set (p, "channel", 0.0f);
+        check (right, "so are the Deluxe Reverb's on its Normal channel, and Mono or Stereo without two outputs");
+        choose (gk);
+
+        juce::ComboBox* menu = nullptr;
+        for (auto* c : editor->getChildren())
+            if (c->getTitle() == "Amp")
+                menu = dynamic_cast<juce::ComboBox*> (c);
+        check (menu != nullptr && menu->getNumItems() == (int) p.getAmps().size(), "the Amp menu has every amp");
+        if (menu != nullptr)
+        {
+            bool picks = true, follows = true, grouped = true;
+            juce::StringArray makers;
+            for (int i = 0; i < menu->getNumItems(); ++i)
+            {
+                menu->setSelectedItemIndex (i, juce::sendNotificationSync);
+                runMessages();
+                picks = picks && p.getAmps()[(size_t) p.getSelectedAmp()].name == menu->getItemText (i);
+                const auto maker = menu->getItemText (i).upToFirstOccurrenceOf (" ", false, false);
+                grouped = grouped && (! makers.contains (maker) || makers[makers.size() - 1] == maker);
+                makers.addIfNotAlreadyThere (maker);
+            }
+            for (size_t i = 0; i < p.getAmps().size(); ++i)
+            {
+                choose (i);
+                follows = follows && menu->getText() == p.getAmps()[i].name;
+            }
+            check (picks, "each item selects the amp it names");
+            check (follows, "it shows the amp the host selects");
+            check (grouped, "and each maker's amps are together");
+            choose (gk);
+        }
     }
 
     std::cout << (failures == 0 ? "All passed\n" : juce::String (failures) + " failed\n");

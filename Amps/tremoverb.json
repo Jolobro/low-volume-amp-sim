@@ -292,6 +292,73 @@
       }
     ]
   },
+  "reverb": {
+    "source": "Accutronics 9AB2A1B, not measured. See Tools/derive_effects.py.",
+    "type": "spring",
+    "topHz": 4000,
+    "bassHz": 320,
+    "fullDb": 3,
+    "delaysMs": [
+      33,
+      37,
+      41
+    ],
+    "seconds": 2.4
+  },
+  "tremolo": {
+    "source": "The Twin's stands in for it. See Tools/derive_effects.py.",
+    "knob": "Depth",
+    "speedHz": 5.0,
+    "hardness": 1.2,
+    "onMs": 5,
+    "offMs": 30,
+    "curve": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        1.1519,
+        1.4081
+      ],
+      [
+        1.2071,
+        1.9001
+      ],
+      [
+        0.9576,
+        2.0447
+      ],
+      [
+        0.6784,
+        2.0663
+      ],
+      [
+        0.4493,
+        2.0505
+      ],
+      [
+        0.2813,
+        2.0281
+      ],
+      [
+        0.1646,
+        2.0085
+      ],
+      [
+        0.0859,
+        1.9937
+      ],
+      [
+        0.0337,
+        1.9833
+      ],
+      [
+        0.0,
+        1.9763
+      ]
+    ]
+  },
   "speakers": [
     {
       "name": "Vintage 30",

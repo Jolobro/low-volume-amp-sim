@@ -292,6 +292,19 @@
       }
     ]
   },
+  "reverb": {
+    "source": "Accutronics 8DB2C1D, not measured. See Tools/derive_effects.py.",
+    "type": "spring",
+    "topHz": 4000,
+    "bassHz": 320,
+    "fullDb": 3,
+    "delaysMs": [
+      29,
+      33,
+      37
+    ],
+    "seconds": 2.4
+  },
   "speakers": [
     {
       "name": "G12T-75",

@@ -51,6 +51,12 @@ AmpSettings defaultSettings (const AmpModel& amp)
     AmpSettings s;
     s.tone = amp.toneReference;
     s.closedBack = amp.cabinet.builtClosed;
+    if (amp.chorus) // where Manual sounds as Fixed does
+        s.chorus = { ChorusMode::off, amp.chorus->fixedHz, 1.0 };
+    if (amp.reverb)
+        s.reverb.stereo = amp.reverb->stereo;
+    if (amp.tremolo)
+        s.tremolo.speedHz = amp.tremolo->speedHz;
     if (const auto* c = findCut (amp.mainVoice(), BandType::lowCut))  { s.lowCutHz = c->freqHz;  s.lowCutSlope = c->slopeDbPerOct; }
     if (const auto* c = findCut (amp.mainVoice(), BandType::highCut)) { s.highCutHz = c->freqHz; s.highCutSlope = c->slopeDbPerOct; }
     return s;
@@ -162,10 +168,11 @@ void AmpEngine::CurveBank::processFrame (std::array<double, 2>& frame, int numCh
 
 // ---- AmpEngine ---------------------------------------------------------------------
 
-void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const AmpSettings& s)
+void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const AmpSettings& s, int numOutputs)
 {
     sampleRate = fs;
     channelCount = numChannels;
+    outputCount = juce::jmax (numChannels, numOutputs);
 
     inputs = amp.channels;
 
@@ -207,6 +214,26 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
     lowCutQ = lc != nullptr ? lc->q : 1.0;
     highCutQ = hc != nullptr ? hc->q : 1.0;
     prepareCuts (s);
+
+    reverb.reset();
+    if (amp.reverb)
+        reverb.emplace().prepare (*amp.reverb, fs, outputCount, reverbOn (s));
+    tremolo.reset();
+    if (amp.tremolo)
+        tremolo.emplace().prepare (*amp.tremolo, fs, tremoloOn (s));
+    chorus.reset();
+    if (amp.chorus)
+        chorus.emplace().prepare (*amp.chorus, fs, outputCount, s.chorus);
+}
+
+ReverbSettings AmpEngine::reverbOn (const AmpSettings& s) const noexcept
+{
+    return inputs[(size_t) s.channel].reverb ? s.reverb : ReverbSettings { 0.0, s.reverb.stereo };
+}
+
+TremoloSettings AmpEngine::tremoloOn (const AmpSettings& s) const noexcept
+{
+    return inputs[(size_t) s.channel].tremolo ? s.tremolo : TremoloSettings { s.tremolo.speedHz, 0.0 };
 }
 
 void AmpEngine::prepareCuts (const AmpSettings& s)
@@ -232,6 +259,12 @@ void AmpEngine::restart (const AmpSettings& s)
     cabinets.restart (cabinetCurve (s));
     volume = volumeA = s.volume;
     prepareCuts (s);
+    if (reverb)
+        reverb->jumpTo (reverbOn (s));
+    if (tremolo)
+        tremolo->jumpTo (tremoloOn (s));
+    if (chorus)
+        chorus->jumpTo (s.chorus);
 }
 
 // The clean amp keeps running beside the driven one: Artifacts judges the playing by it, and it's there to fade to.
@@ -282,6 +315,7 @@ void AmpEngine::processDriven (float* const* channels, int numChannels, int numS
 
 void AmpEngine::process (float* const* channels, int numChannels, int numSamples, const AmpSettings& s) noexcept
 {
+    const int numOutputs = juce::jmin (numChannels, outputCount, 2);
     numChannels = juce::jmin (numChannels, channelCount, 2);
 
     const auto& input = inputs[(size_t) s.channel];
@@ -330,6 +364,24 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
     lowCut.process (channels, numChannels, numSamples);
     highCut.process (channels, numChannels, numSamples);
 
+    for (int ch = numChannels; ch < numOutputs; ++ch)
+        std::copy_n (channels[0], numSamples, channels[ch]);
+    if (reverb)
+    {
+        reverb->setTarget (reverbOn (s));
+        reverb->process (channels, numOutputs, numSamples);
+    }
+    if (tremolo)
+    {
+        tremolo->setTarget (tremoloOn (s));
+        tremolo->process (channels, numOutputs, numSamples);
+    }
+    if (chorus)
+    {
+        chorus->setTarget (s.chorus);
+        chorus->process (channels, numOutputs, numSamples);
+    }
+
     if (juce::exactlyEqual (volume, 1.0) && juce::exactlyEqual (volumeA, 1.0) && juce::exactlyEqual (s.volume, 1.0))
         return; // 0 dB: nothing to do
     for (int i = 0; i < numSamples; ++i)
@@ -338,7 +390,7 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
         volume += volumeCoeff * (volumeA - volume);
         if (std::abs (s.volume - volumeA) < 1.0e-7 && std::abs (s.volume - volume) < 1.0e-7)
             volume = volumeA = s.volume;
-        for (int ch = 0; ch < numChannels; ++ch)
+        for (int ch = 0; ch < numOutputs; ++ch)
             channels[ch][i] = (float) (channels[ch][i] * volume);
     }
 }
@@ -346,13 +398,13 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
 // ---- AmpSelector -------------------------------------------------------------------
 
 void AmpSelector::prepare (const std::vector<AmpModel>& amps, double fs, int maxBlock, int numChannels,
-                           int selected, const std::vector<AmpSettings>& settings)
+                           int selected, const std::vector<AmpSettings>& settings, int numOutputs)
 {
     engines = std::vector<AmpEngine> (amps.size());
     for (size_t i = 0; i < amps.size(); ++i)
-        engines[i].prepare (amps[i], fs, numChannels, settings[i]);
+        engines[i].prepare (amps[i], fs, numChannels, settings[i], numOutputs);
 
-    outgoing.setSize (numChannels, juce::jmax (1, maxBlock));
+    outgoing.setSize (juce::jmax (numChannels, numOutputs), juce::jmax (1, maxBlock));
     current = previous = selected;
     fadeSamples = juce::roundToInt (0.04 * fs);
     fadeRemaining = 0;

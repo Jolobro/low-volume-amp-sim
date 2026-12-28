@@ -1,8 +1,11 @@
 #pragma once
 
 #include "Artifacts.h"
+#include "Chorus.h"
 #include "Drive.h"
+#include "Reverb.h"
 #include "ToneStack.h"
+#include "Tremolo.h"
 
 namespace lvas
 {
@@ -31,6 +34,7 @@ struct AmpChannel
     juce::String name;    // empty if the amp has only one
     size_t voice = 0;     // into AmpModel::voices
     bool vibrato = false; // goes through the vibrato circuit
+    bool reverb = false, tremolo = false; // has the amp's
 };
 
 // One of the sets of speakers an amp can have.
@@ -65,6 +69,9 @@ struct AmpModel
     ToneKnobs toneReference {}; // knob positions that mean "exactly as recorded"
     ArtifactsVoicing artifacts;
     DriveModel drive;
+    std::optional<ChorusModel> chorus; // only the Jazz Chorus has one
+    std::optional<ReverbModel> reverb; // these are on some of the channels, or all
+    std::optional<TremoloModel> tremolo;
 
     const Voice& voiceOf (int channel) const { return voices[channels[(size_t) channel].voice]; }
     const Voice& mainVoice() const { return voiceOf (0); } // its cuts are the Low Cut / High Cut defaults
@@ -72,6 +79,8 @@ struct AmpModel
     {
         return std::any_of (channels.begin(), channels.end(), [] (const AmpChannel& c) { return c.vibrato; });
     }
+    bool hasSpeedAndDepth() const { return hasVibrato() || chorus || tremolo; } // which these effects share
+    juce::String depthName() const { return tremolo ? tremolo->knob : juce::String ("Depth"); }
 };
 
 juce::Result parseAmpModel (const juce::var& json, AmpModel& out);

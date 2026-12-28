@@ -32,7 +32,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.1; }
+    double getTailLengthSeconds() const override; // as long as the selected amp's reverb
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -80,6 +80,8 @@ public:
         channel, speaker, vibratoMode, vibratoSpeed, vibratoDepth,
         cabinet,
         drive,
+        chorusMode, // its Speed and Depth are the vibrato's, and so are the tremolos'
+        reverb, reverbWidth,
         numSlots
     };
     static const char* slotId (size_t slot) noexcept; // parameter ID
@@ -104,6 +106,8 @@ public:
     static juce::StringArray slopeNames();
     static juce::StringArray cabinetNames() { return { "Open back", "Closed 4x12" }; }
     static juce::StringArray vibratoModeNames() { return { "Vibrato", "Tremolo", "Off", "Vib + Trem" }; } // as in VibratoMode
+    static juce::StringArray reverbWidthNames() { return { "Mono", "Stereo" }; }
+    static juce::StringArray chorusModeNames() { return { "Vibrato", "Chorus off", "Manual chorus", "Fixed chorus" }; } // as in ChorusMode
 
 private:
     template <typename Base> struct SharedParameter;

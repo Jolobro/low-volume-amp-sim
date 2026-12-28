@@ -43,8 +43,9 @@ def stage(load, cathode=0.0, plate=100 * K):
     return par(ra, plate), CGP * (1 + MU * load / (load + ra)) + 7 * P  # 7 pF: grid to cathode, and wiring
 
 
-def transfer(f, parts, out):
-    """Voltage at node 'out' with 1 V at node 'in'. parts: (node, node, 'r' or 'c', value); 0 is ground."""
+def transfer(f, parts, out, followers=()):
+    """Voltage at node 'out' with 1 V at node 'in'. parts: (node, node, 'r' or 'c', value); 0 is ground.
+    followers: (node, node it follows, gain)."""
     nodes = sorted({n for a, b, *_ in parts for n in (a, b)} - {0, "in"})
     at = {n: i for i, n in enumerate(nodes)}
     g = [[0j] * (len(nodes) + 1) for _ in nodes]
@@ -57,6 +58,9 @@ def transfer(f, parts, out):
                     g[at[i]][-1] += y
                 elif j in at:
                     g[at[i]][at[j]] -= y
+    for a, b, gain in followers:
+        g[at[a]] = [0j] * (len(nodes) + 1)
+        g[at[a]][at[a]], g[at[a]][at[b]] = 1, -gain
     for i in range(len(nodes)):
         p = max(range(i, len(nodes)), key=lambda r: abs(g[r][i]))
         g[i], g[p] = g[p], g[i]

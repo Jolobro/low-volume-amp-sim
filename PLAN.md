@@ -16,7 +16,7 @@ Design principles:
 
 ## Signal flow
 
-Audio passes through six stages in the same order as a real amp, speaker and mic:
+Audio passes through seven stages in the same order as a real amp, speaker and mic:
 
 1. **Input trim and meter.** Sets the guitar level the Artifacts stage reacts to. Calibrated so a typical DI peaks around -12 dBFS.
 2. **Tone-control delta.** The modeled tone stack's response at the current knob settings, divided by its response at the reference setting. Neutral (flat) when the knobs are at the reference.
@@ -24,9 +24,10 @@ Audio passes through six stages in the same order as a real amp, speaker and mic
    With Drive up, the amp's own stages run around the tone controls, before this (see Drive).
 4. **Voice curve.** The amp's speaker + mic + room voice from the Pro-Q curve, for the selected input channel, then the change made by the selected speakers.
 5. **Low Cut and High Cut.** User filters with variable slope (Off, 6–48 dB/oct). They replace the voice curve's own cuts rather than stacking on them, and default to the Refined voice's cut settings, so the default sound is still exactly the curve. (Added early, during Phase 2.)
-6. **Master Volume.** Output level only.
+6. **Reverb, tremolo and chorus,** on the amps that have them (see Reverb, Tremolo, and JC-40 chorus and vibrato).
+7. **Master Volume.** Output level only.
 
-Mono in, mono out for the tube amps. The JC-40 can run in stereo later if its chorus is added.
+The plugin loads as mono, as mono in and stereo out, or as stereo. From a mono input both sides are the same, except with the JC-40's chorus on or a reverb set to Stereo. On a stereo track each side goes through an amp of its own.
 
 ## Amp lineup and controls
 
@@ -56,7 +57,7 @@ Version 1 ships the four owned amps. Each one shows only the tone controls its r
 | Vox AC100 + 4x12 with horns (not owned) | Tube, EL34 x4, no feedback | Treble, Bass | A little stiffer than the AC50 | Two inputs: your Deluxe Reverb curve or your AC30 curve, each + circuit and speaker differences, with the horns estimated |
 | Marshall JCM800 2203 + closed 4x12 (not owned) | Tube, EL34 x4, 100 W, moderate feedback | Treble, Middle, Bass, Presence | About like the JCM900 | Your Deluxe Reverb curve + circuit, speaker and cabinet differences |
 
-Not in version 1: built-in reverb and chorus. (The AC30's vibrato and tremolo were added on 2026-12-16.) Amps you don't own come after version 1 (see the build phases).
+The amps' own effects weren't planned for version 1. The AC30's vibrato and tremolo were added on 2026-12-16, and the JC-40's chorus, the reverbs and the other tremolos on 2026-12-27. Amps you don't own come after version 1 (see the build phases).
 
 ## Voice curves
 
@@ -118,7 +119,7 @@ Built 2026-12-19 from your own recording (`Tools/derive_deluxe.py`). Two input j
 - **Tone controls:** Treble and Bass, solved from the AB763 drawing: the Twin's network with a fixed 6.8k where its Middle pot is. The real amp has no Middle or Bright control on either channel. One pair of knobs serves both channels here; the real amp has a pair for each. Both references are at 5, since the settings used for the recording are unknown.
 - **Speakers:** the same list as the Twin. Jensen C12K is the default and changes nothing; it's assumed to be what was recorded. The others are the published differences from it, worked out with the Deluxe's own output stage, which has less feedback.
 - **Artifacts:** between the AC30 and the Hot Rod DeVille (sag 4.2 dB). These amounts are estimates and need tuning by ear.
-- **Left out:** reverb and tremolo.
+- **Reverb and tremolo** are on the Vibrato channel only, as on the real amp (see Reverb and Tremolo).
 
 ## Twin Reverb
 
@@ -129,7 +130,7 @@ Built 2026-12-16 without any recording of a Twin (`Tools/derive_twin.py`). Needs
 - **Assumed:** your Deluxe Reverb is a '65 Reissue (a reissue bought in 2024) with its stock Jensen C12K, and both amps' knobs were at noon. If the speaker was something else, put that one first in `SPEAKERS` in the script and rerun it.
 - **Tone controls:** solved from the AB763 Twin drawing, with 38k of tube impedance driving the stack. Treble and Middle use 30% pots. The Bright switch (120 pF, off by default) depends on the real Volume knob; here that is taken to be at 5, which gives about +10 dB at 5 kHz.
 - **Speakers:** Jensen C12K (the '65 Reissue's, default), Jensen C12N (1960s-70s), Celestion V-Type, Jensen N12K (Tone Master) and Celestion Vintage 30 (added 2026-12-19; never stock). The V-Type stands in for the '68 Custom's G12V-70, an OEM model without published data that is widely said to be the same speaker. Curves are the makers' own. All of Jensen's share a dip at 400 Hz from their test baffle, whatever the speaker's size, so that is taken out.
-- **Left out:** the JBL D120F (a 1960s option) and Oxford 12T6 (also stock then), because no response curve for either could be found. Reverb and tremolo aren't modelled, nor is the second speaker's effect on the bass (the Deluxe has one).
+- **Left out:** the JBL D120F (a 1960s option) and Oxford 12T6 (also stock then), because no response curve for either could be found. Nor is the second speaker's effect modelled on the bass (the Deluxe has one).
 
 ## Mesa/Boogie Trem-O-Verb (Clean)
 
@@ -140,7 +141,7 @@ Built 2026-12-16 without any recording of one (`Tools/derive_mesa.py`). Needs tu
 - **Open on top:** as on the Twin, the treble roll-off is all in the High Cut knob's default (3.98 kHz, 18 dB/oct).
 - **Presence** is a fourth tone control. It does little from 0 to 5 and a lot from 8 to 10, as the circuit's linear pot does: up to +11 dB at 3 kHz.
 - **Assumed:** every knob at noon, but Master at 3 and Reverb off. The Gain setting matters most, since its bright capacitors add more treble the lower it is. The tone pots' tapers (the drawing doesn't give them) and the output stage's gain are estimates too.
-- **Left out:** Gain (its tone is fixed at 5), reverb, tremolo, the other three modes, Spongy/Bold and the rectifier switch.
+- **Left out:** Gain (its tone is fixed at 5), the other three modes, Spongy/Bold and the rectifier switch.
 
 ## Fender Hot Rod DeVille 212 (Normal channel)
 
@@ -154,7 +155,7 @@ Built 2026-12-19 without any recording of one (`Tools/derive_deville.py`). Needs
 - **Presence** is gentle: +2.7 dB at most, -0.8 dB at 0. **Bright** adds 3 dB at 2 kHz and 6 dB at 8 kHz; unlike the Twin's it doesn't depend on the Volume knob.
 - **Look:** from Fender's photos of the IV: ivory pointer knobs, plain black panel, aged silver cloth. The real knobs go from 1 to 12 and Bright is a push button; here they're 0 to 10 and a slide switch, like the other amps.
 - **Assumed:** every knob at noon and Reverb off. The Artifacts amounts are estimates.
-- **Left out:** the Drive and More Drive channels, reverb, the effects loop, the 4x10 version, and the Eminence (II) and G12P-80 (III) speakers.
+- **Left out:** the Drive and More Drive channels, the effects loop, the 4x10 version, and the Eminence (II) and G12P-80 (III) speakers.
 
 ## Mesa/Boogie TriAxis + Strategy 500 (Rhythm Green)
 
@@ -173,7 +174,7 @@ Built 2026-12-19 without any recording of one (`Tools/derive_triaxis.py`). Needs
 
 ## Roland JC-40
 
-Built 2026-12-19 from your own presets. Mono, without the chorus, reverb and distortion.
+Built 2026-12-19 from your own presets, without the distortion. The chorus was added later (see the next section), and so was the reverb.
 
 - **Voice:** your `Normal Center` preset (Bright off), brought down from 22 bands to 9 by `AmpTool reduce` (0.63 dB rms). It's turned down 3.5 dB to sit level with the other amps; the Deluxe 85 is still about 3 dB louder than most.
 - **Tone controls:** from the circuit diagram in Roland's JC-120UT service notes (2000), channel 2. No JC-40 diagram was found, but Roland says it's based on the JC-120. Treble and Middle are linear pots, Bass is a 15% log pot.
@@ -182,7 +183,43 @@ Built 2026-12-19 from your own presets. Mono, without the chorus, reverb and dis
 - **Assumed:** Treble, Middle and Bass at noon for the recordings. The Artifacts amounts are estimates, the lowest of any amp.
 - **Speakers:** its own 10-inch pair is the default and changes nothing. The others are measured against an estimate of it (see Every speaker on every amp).
 - **Not used:** the Side, Distorted and line-out presets, except to check Bright.
-- **Look:** from Roland's photos. The gold section holds the chorus controls on the real amp; here it holds Artifacts and Master. Bright is a push button on the real one.
+- **Look:** from Roland's photos. The gold section holds the chorus controls on the real amp; here it holds Drive, Artifacts and Master, and the chorus is in the row below. Bright is a push button on the real one.
+
+## JC-40 chorus and vibrato
+
+Built 2026-12-27 (`Source/Chorus.cpp`). It isn't tuned by ear yet, and its figures aren't from a JC-40.
+
+- **What it does:** the left speaker plays the amp's own sound, and the right a copy that's a few milliseconds late. How late keeps changing, which bends the copy's pitch up and down. Which side is which comes from Roland's JC-40 manual. On Vibrato both sides play the copy; the manual doesn't say so, but Guitar World says the JC-120 does that.
+- **The switch** has the real one's four positions: Vibrato, Chorus off (where it starts), Manual chorus and Fixed chorus. Speed and Depth do nothing on Fixed, as on the amp, so they're dimmed there. They start where Manual sounds the same as Fixed.
+- **Stereo:** load the plugin as Mono to Stereo in Logic. Loaded as mono, it mixes the two sides, as the amp's L/MONO line out does.
+- **Its figures** are the Boss CE-1's, because Roland gives none for the JC-40 and the CE-1 is the JC-120's effect in a pedal (`Tools/derive_chorus.py`). The delay moves between 1.43 and 4.39 ms as a triangle wave. Vibrato bends a note up to 57 cents either way. Both come from the CE-1 in the Guitar Pedal Emulator project, which is solved from Roland's factory drawing. The copy loses treble above 4 kHz, from the same drawing. Fixed is 0.77 Hz, which the JC-120's service notes are quoted as saying.
+- **Speed** goes from 0.5 to 12 Hz because the AC30's vibrato shares the control. The JC-40's own range isn't known.
+- **Left out:** the hiss and slight distortion of a real delay chip.
+- **CPU:** about 0.1% of one core. With the chorus off, all 21 amps render byte for byte as before it was added.
+- `AmpTool chorus` runs the checks.
+
+**Measuring your own JC-40.** Its line outs carry the two sides separately, so one 3-minute recording gives the real figures:
+
+1. Play `Tests/Bounces/jc40 chorus test.wav` from Logic into the amp's INPUT L/MONO, starting with the level low. (`AmpTool chorustest OUT.wav` makes the file again; it's too big for git.)
+2. Record LINE OUT L/MONO and R together on one stereo track, L on the left, from before the test starts until it ends.
+3. Set Bright and Distortion off, Reverb at 0, and Treble, Middle and Bass at 5. Leave them and Volume alone throughout.
+4. The test is bursts of noise with 8 seconds between them. Use each gap to set the amp up for the next burst:
+
+| Starts at | VIB/CHORUS | SPEED | DEPTH |
+|---|---|---|---|
+| 0:08 | OFF | any | any |
+| 0:24 | FIXED | any | any |
+| 0:40 | MANUAL | 0 | 10 |
+| 0:56 | MANUAL | 5 | 10 |
+| 1:12 | MANUAL | 10 | 10 |
+| 1:28 | MANUAL | 5 | 5 |
+| 1:44 | MANUAL | 5 | 0 |
+| 2:00 | VIB | 0 | 10 |
+| 2:16 | VIB | 5 | 10 |
+| 2:32 | VIB | 10 | 10 |
+| 2:48 | VIB | 5 | 5 |
+
+`AmpTool chorusread RECORDING.wav` then prints how late each side is, how that moves, and what the effect does to the tone. Those go into `Tools/derive_chorus.py`.
 
 ## Gallien-Krueger 800RB + Ampeg SVT 8x10
 
@@ -208,7 +245,8 @@ Built 2026-12-22 without any recording of one (`Tools/derive_bluesbreaker.py`). 
 - **Output stage:** its gain is an estimate from the tubes' bias and 30 W, which gives about 11 dB of feedback.
 - **Open on top:** as on the Twin, the general treble roll-off is the High Cut knob's default (5.05 kHz, 12 dB/oct). Channel II's extra darkness stays when it's opened.
 - **Assumed:** every knob at noon and the other channel's volume at 0. The Artifacts amounts are estimates.
-- **Left out:** the tremolo (Channel II only on the real amp), linking the two channels with a patch cable, and the 1960s versions' differences from the reissue.
+- **Tremolo** is on Channel II only, as on the real amp (see Tremolo).
+- **Left out:** linking the two channels with a patch cable, and the 1960s versions' differences from the reissue.
 - **Look:** from Marshall's photos: gold panel, black knobs with gold caps, black and white cloth with white piping.
 
 ## Noel Gallagher's amps
@@ -283,6 +321,39 @@ Built 2026-12-23 (`Tools/derive_cabinet.py`). A Cabinet menu beside the speakers
 - **What it does:** typically 2 to 5 dB more around 120 Hz and 5 to 10 dB less below 75 Hz; less on the Hiwatt and Deluxe 85, more on the AC30 and AC50. On the Deluxe and Twin the peak is near 170 Hz.
 - **Left out:** any effect on the mids, the four speakers together at a distance, and the slanted baffle. A real 4x12 may well sound bigger in the lows than this from further away.
 - `AmpTool cabinet` runs the checks.
+
+## Reverb
+
+Built 2026-12-27 (`Source/Reverb.cpp`). Not tuned by ear, and no amp's reverb has been measured. Every one starts at 0, where the audio is untouched.
+
+- **Which amps:** those whose real one has it. Eight have a spring tank. Which tank is from a parts seller's list (evatco.com.au):
+
+| Tank | Amps |
+|---|---|
+| Long, 2 springs, long decay (4AB3C1B, 4EB3C1B) | Deluxe Reverb, Twin, DeVille |
+| Long, 3 springs, medium decay (9AB2A1B) | Trem-O-Verb |
+| Short, 3 springs, medium decay (8EB2C1B, 8DB2C1D) | Deluxe 85, Blues Junior, JCM900, Valvestate |
+
+- **How the springs work:** the published model by Valimaki, Parker and Abel. Sound runs down each spring and back, and high notes travel slower than low ones, so each return of a pick attack is a chirp. The delays and decay times are the maker's. The short tank's delays weren't found and are a guess (29, 33 and 37 ms).
+- **Mono or Stereo:** the menu under the knob. Mono is one tank in the middle, as in the real amps. Stereo gives each side its own tank of the same make, slightly different, so the reverb spreads while the guitar stays in the middle. It needs the plugin loaded as Mono to Stereo or as stereo; with one output it's dimmed.
+- **The JC-40's** is digital and stereo on the real amp, so it starts on Stereo. Nothing is published about it: here it's a plain hall of about 2 seconds, and a guess.
+- **Loudness:** at 10 it's a little louder than the guitar, and at 3 about 8 dB quieter. That's a judgement.
+- **With Drive up** the reverb stays clear. On a real amp it goes through the power tubes and distorts with the rest. Here it comes after the whole amp, which is what lets it be stereo cheaply.
+- **CPU:** the springs take about 0.6% of one core in mono and 1.2% in stereo, the hall 0.3%, and nothing at 0.
+- **Bounces:** with Reverb up the plugin tells the host how long the tail is, so it isn't cut off.
+- **To use your own Deluxe Reverb's:** record the same sound through it twice without moving the mic, Reverb at 0 and then up. The difference is its reverb.
+- `AmpTool reverb` runs the checks. `Tools/derive_effects.py` holds the figures.
+
+## Tremolo
+
+Built 2026-12-27 (`Source/Tremolo.cpp`), on the Deluxe Reverb (Vibrato channel), Twin, Trem-O-Verb and Bluesbreaker (Input II). Not tuned by ear. Intensity starts at 0, where the audio is untouched. The AC30's is a different circuit and is as it was.
+
+- **Fender's** is a photoresistor lit by a neon lamp, from the AB763 drawing: up to 9.5 dB deep. It drops quickly and recovers slowly, so it's shallower when fast (about 6 dB at 10 Hz). How fast the lamp and photoresistor react is a typical figure. The drawing's oscillator works out at 3.1 to 11 Hz.
+- **Marshall's** is a transistor, from the 1962 reissue's drawing: up to 8.3 dB deep and close to on and off. On Channel I the same circuit does less than half a dB, so it isn't there. Its oscillator works out at 2.8 to 6.4 Hz.
+- **Mesa's** drawing wasn't available for this, so Fender's stands in for it.
+- **Speed** goes from 0.5 to 12 Hz on all of them, because the AC30's vibrato shares the control.
+- **Loudness** stays the same on average. The real ones get quieter as Intensity goes up.
+- `AmpTool tremolo` runs the checks.
 
 ## Tone controls and reference settings
 
@@ -426,7 +497,9 @@ Every change is checked offline by measuring responses, and finally by ear in Lo
 - [ ] Which AC30TB channel the curves use (Top Boost assumed)
 - [ ] Deluxe 85 panel controls, to confirm the tone controls
 - [ ] Which amps you don't own to add after version 1
-- [ ] Whether any built-in effects (Deluxe Reverb spring reverb, JC chorus) belong in a later version
+- [ ] The reverbs and tremolos tuned by ear, the JC-40's reverb most of all
+- [ ] Two recordings of the Deluxe Reverb with its Reverb at 0 and up, to match its real tank (see Reverb)
+- [ ] A recording of your JC-40's line outs, for the chorus's real figures (see JC-40 chorus and vibrato), and the chorus tuned by ear
 - [ ] The Deluxe 85's speaker (a Legend-type Eminence is assumed; a 67- code on its frame would confirm the maker)
 - [ ] The mic used for the Deluxe 85 and JC-40 presets (an SM57 is likely)
 - [ ] The Deluxe Reverb's speaker (a C12K is assumed), and any recording of a Twin, D120F or 12T6

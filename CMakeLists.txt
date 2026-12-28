@@ -54,6 +54,9 @@ target_sources(LowVolumeAmpSim
         Source/DriveCurves.cpp
         Source/Drive.cpp
         Source/Vibrato.cpp
+        Source/Chorus.cpp
+        Source/Reverb.cpp
+        Source/Tremolo.cpp
         Source/AmpModel.cpp
         Source/BuiltInAmps.cpp
         Source/AmpEngine.cpp)
@@ -83,7 +86,7 @@ endif()
 
 # ---- AmpTool: offline response tests and helpers (see Tests/AmpTool.cpp) ----
 juce_add_console_app(AmpTool PRODUCT_NAME "AmpTool")
-target_sources(AmpTool PRIVATE Tests/AmpTool.cpp Source/VoiceCurve.cpp Source/CutFilter.cpp Source/ToneStack.cpp Source/Artifacts.cpp Source/DriveCurves.cpp Source/Drive.cpp Source/Vibrato.cpp Source/AmpModel.cpp Source/AmpEngine.cpp)
+target_sources(AmpTool PRIVATE Tests/AmpTool.cpp Source/VoiceCurve.cpp Source/CutFilter.cpp Source/ToneStack.cpp Source/Artifacts.cpp Source/DriveCurves.cpp Source/Drive.cpp Source/Vibrato.cpp Source/Chorus.cpp Source/Reverb.cpp Source/Tremolo.cpp Source/AmpModel.cpp Source/AmpEngine.cpp)
 target_compile_definitions(AmpTool PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(AmpTool
     PRIVATE
@@ -108,7 +111,7 @@ enable_testing()
 add_test(NAME plugin COMMAND PluginTest)
 add_test(NAME playing COMMAND AmpTool playing)
 add_test(NAME engine COMMAND AmpTool engine ${AMP_FILES})
-foreach(check test cuts tone artifacts drive rolloff vibrato channels speakers cabinet)
+foreach(check test cuts tone artifacts drive rolloff vibrato chorus reverb tremolo channels speakers cabinet)
     foreach(amp ${AMP_FILES})
         get_filename_component(id "${amp}" NAME_WE)
         add_test(NAME ${check}.${id} COMMAND AmpTool ${check} "${amp}")
