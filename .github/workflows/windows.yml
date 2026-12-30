@@ -59,7 +59,7 @@ jobs:
         run: |
           curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip
           powershell -Command 'Expand-Archive pluginval.zip pluginval'
-          pluginval/pluginval.exe --strictness-level 5 --validate-in-process --validate "build/LowVolumeAmpSim_artefacts/Release/VST3/Low Volume Amp Sim.vst3"
+          pluginval/pluginval.exe --strictness-level 5 --validate-in-process --validate "build/LowVolumeAmpSim_artefacts/Release/VST3/Jonah's Amp Simulator.vst3"
 
       - name: Draw the windows
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
-          name: Low Volume Amp Sim for Windows
+          name: Jonah's Amp Simulator for Windows
           path: |
             build/LowVolumeAmpSim_artefacts/Release/VST3/*.vst3
             build/LowVolumeAmpSim_artefacts/Release/Standalone/*.exe

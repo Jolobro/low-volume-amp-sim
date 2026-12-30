@@ -25,8 +25,10 @@ endif()
 add_subdirectory(JUCE)
 
 juce_add_plugin(LowVolumeAmpSim
-    COMPANY_NAME "Low Volume Amps"
-    PRODUCT_NAME "Low Volume Amp Sim"
+    COMPANY_NAME "Jonah Audio"       # the folder Logic lists it under
+    PRODUCT_NAME "Jonah's Amp Simulator"
+    # The IDs date from its old name, Low Volume Amp Sim. Don't change the two codes:
+    # saved Logic projects find the plugin by them.
     BUNDLE_ID "com.lowvolumeamps.lowvolumeampsim"
     PLUGIN_MANUFACTURER_CODE Lvam      # 4 chars, at least one uppercase
     PLUGIN_CODE Lva1                   # 4 chars, unique per plugin
