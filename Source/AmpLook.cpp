@@ -1,39 +1,12 @@
 #include "AmpLook.h"
+#include "LookTools.h"
 
 namespace
 {
-using juce::Colour;
-namespace Colours = juce::Colours;
-using Rect = juce::Rectangle<float>;
+using namespace lookTools;
 
-juce::Point<float> around (float x, float y, float radius, float angle)
-{
-    return { x + radius * std::sin (angle), y - radius * std::cos (angle) };
-}
-
-juce::ColourGradient vertical (Rect r, Colour top, Colour middle, Colour bottom)
-{
-    juce::ColourGradient g (top, r.getX(), r.getY(), bottom, r.getX(), r.getBottom(), false);
-    g.addColour (0.5, middle);
-    return g;
-}
-
-juce::ColourGradient chrome (Rect r)
-{
-    return vertical (r, Colour (0xfff4f6f7), Colour (0xff8f969b), Colour (0xff4c5155));
-}
-
-// A soft round shadow.
-void shadow (juce::Graphics& g, float x, float y, float radius, float strength)
-{
-    juce::ColourGradient grad (Colours::black.withAlpha (strength), x, y, Colours::transparentBlack, x + radius, y, true);
-    grad.addColour (0.6, Colours::black.withAlpha (strength * 0.8f));
-    g.setGradientFill (grad);
-    g.fillEllipse (x - radius, y - radius, radius * 2.0f, radius * 2.0f);
-}
-
-// One seamless tile of pebbled vinyl, black or orange, lit from the top left.
-juce::Image makeTolex (bool orange)
+// One seamless tile of pebbled vinyl, black or dyed, lit from the top left.
+juce::Image makeTolex (Colour dye)
 {
     static constexpr int n = 256; // static, for Microsoft's compiler: the lambda below uses it
     juce::Random rng (7);
@@ -56,7 +29,7 @@ juce::Image makeTolex (bool orange)
         {
             const float slope = at (h, x + 1, y + 1) - at (h, x - 1, y - 1);
             const auto v = (juce::uint8) juce::jlimit (14.0f, 92.0f, 38.0f + 190.0f * slope);
-            px.setPixelColour (x, y, orange ? Colour (0xffe8650f).withMultipliedBrightness (0.68f + (float) v / 118.0f) : Colour (v, v, (juce::uint8) (v + 3)));
+            px.setPixelColour (x, y, ! dye.isTransparent() ? dye.withMultipliedBrightness (0.68f + (float) v / 118.0f) : Colour (v, v, (juce::uint8) (v + 3)));
         }
     return img;
 }
@@ -69,20 +42,6 @@ void drawScrew (juce::Graphics& g, float x, float y)
     g.fillEllipse (r);
     g.setColour (Colour (0xff333333));
     g.drawLine (x - 3.6f, y - 1.8f, x + 3.6f, y + 1.8f, 1.5f);
-}
-
-void drawLamp (juce::Graphics& g, float x, float y)
-{
-    juce::ColourGradient glow (Colour (0xbbff3a1c), x, y, Colour (0x00ff3a1c), x + 36.0f, y, true);
-    g.setGradientFill (glow);
-    g.fillEllipse (x - 36.0f, y - 36.0f, 72.0f, 72.0f);
-    const Rect ring (x - 14.0f, y - 14.0f, 28.0f, 28.0f);
-    g.setGradientFill (chrome (ring));
-    g.fillEllipse (ring);
-    juce::ColourGradient jewel (Colour (0xffffd0b8), x - 2.5f, y - 3.0f, Colour (0xff7d0a03), x + 10.0f, y + 6.0f, true);
-    jewel.addColour (0.4, Colour (0xffff3b22));
-    g.setGradientFill (jewel);
-    g.fillEllipse (ring.reduced (4.0f));
 }
 
 void drawArrow (juce::Graphics& g, float x, float y, float size, Colour colour)
@@ -145,40 +104,6 @@ Colour dyed (Colour shade, Colour dye, bool blackKnob)
     return full.withAlpha (shade.getAlpha());
 }
 
-// ---- Lettering ----
-// Windows has none of these typefaces but Georgia. There, each is replaced by the nearest
-// one that comes with Windows, sized so its capitals are as tall and as wide, so everything
-// still fits. Build with LVAS_WINDOWS_FONTS=1 to see it on the Mac (except the brush script).
-#ifndef LVAS_WINDOWS_FONTS
- #define LVAS_WINDOWS_FONTS JUCE_WINDOWS
-#endif
-
-juce::Font font (const char* family, const char* style, float size, float width = 1.0f)
-{
-    return juce::Font (juce::FontOptions (family, style, size).withHorizontalScale (width));
-}
-
-juce::Font georgia (float size) { return font ("Georgia", "Bold", size); }
-
-#if LVAS_WINDOWS_FONTS
-juce::Font sans (float size, const char* style = "Medium")
-{
-    const juce::String s (style);
-    if (s == "Condensed Bold")
-        return font ("Arial", "Bold", size * 0.952f, 0.77f);
-    return font ("Arial", s == "Medium" ? "Regular" : style, size * 0.935f);
-}
-juce::Font futura (float size, const char* style) { return font ("Trebuchet MS", juce::String (style) == "Medium" ? "Regular" : style, size * 0.935f); }
-juce::Font copperplate (float size) { return font ("Georgia", "Bold", size * 0.895f, 1.18f); }
-juce::Font rounded (float size)     { return font ("Arial", "Bold", size * 0.982f); }
-juce::Font brush (float size)       { return font ("Segoe Script", "Bold", size, 0.8f); }
-#else
-juce::Font sans (float size, const char* style = "Medium") { return font ("Helvetica Neue", style, size); }
-juce::Font futura (float size, const char* style) { return font ("Futura", style, size); }
-juce::Font copperplate (float size) { return font ("Copperplate", "Bold", size); }
-juce::Font rounded (float size)     { return font ("Arial Rounded MT Bold", "Regular", size); }
-juce::Font brush (float size)       { return font ("Brush Script MT", "Italic", size); }
-#endif
 } // namespace
 
 // ---- AmpLook ---------------------------------------------------------------------
@@ -200,21 +125,24 @@ AmpLook::AmpLook (const lvas::AmpModel& amp)
       bright (lvas::hasBrightSwitch (amp.toneCircuit)),
       contour (lvas::hasContourSwitch (amp.toneCircuit)),
       extraKnob (lvas::toneKnobCount (amp.toneCircuit) > 3 && ! krueger),
+      scene (sceneFor (amp.look)),
       small (layout::smallRow (amp)),
-      depthName (amp.depthName()),
+      reverbName (amp.reverb ? amp.reverb->knob : juce::String()),
+      speedName (amp.specials.empty() ? juce::String ("Speed") : amp.specials[0].knob),
+      depthName (amp.specials.size() > 1 ? amp.specials[1].knob : amp.depthName()),
       numCones (amp.numCones),
       modelWords (juce::StringArray::fromTokens (amp.name.fromFirstOccurrenceOf (" ", false, false), false)),
       toneCount (lvas::toneKnobCount (amp.toneCircuit)),
       brightName (lvas::brightSwitchName (amp.toneCircuit)),
       toneNames (lvas::toneKnobNames (amp.toneCircuit)),
-      ink (voxGrey ? 0xfff1f1ec : vox ? 0xfff2dfb4 : mesa ? 0xfff3eddc : hotRod ? 0xfff4f3ee : plexi ? 0xfff6efdc : 0xffeef0f1),
-      panelInk (plexi ? Colour (0xff17130c) : ink)
+      ink (scene != nullptr ? scene->ink : Colour (voxGrey ? 0xfff1f1ec : vox ? 0xfff2dfb4 : mesa ? 0xfff3eddc : hotRod ? 0xfff4f3ee : plexi ? 0xfff6efdc : 0xffeef0f1)),
+      panelInk (scene != nullptr ? scene->panelInk : plexi ? Colour (0xff17130c) : ink)
 {
     if (amp.channels.size() > 1)
         for (const auto& c : amp.channels)
             jackNames.insert (plexi ? -1 : 0, plexi ? "Input " + c.name : c.name); // see layout::jackPlace
 
-    const auto dark = vox && ! voxGrey ? Colour (0xff2a100c) : Colour (0xff1a1b1d);
+    const auto dark = scene != nullptr ? scene->box : vox && ! voxGrey ? Colour (0xff2a100c) : Colour (0xff1a1b1d);
     setColour (juce::ComboBox::textColourId, ink);
     setColour (juce::Label::textColourId, panelInk);
     setColour (juce::Label::textWhenEditingColourId, ink);
@@ -225,7 +153,7 @@ AmpLook::AmpLook (const lvas::AmpModel& amp)
     setColour (juce::CaretComponent::caretColourId, ink);
     setColour (juce::PopupMenu::backgroundColourId, dark);
     setColour (juce::PopupMenu::textColourId, ink);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, Colour (voxGrey ? 0xff6b7075 : vox ? 0xff7c2b22 : rack ? 0xffa3231a : mesa ? 0xffb35a10 : blackface ? 0xff5d6468 : hotRod ? 0xff7d7354 : jazz ? 0xff7d6a35 : krueger ? 0xff4d6370 : hiwatt ? 0xff5a5e62 : orange ? 0xffc4540c : plexi ? 0xff8a6a2c : 0xffb3231a));
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, scene != nullptr ? scene->highlight : Colour (voxGrey ? 0xff6b7075 : vox ? 0xff7c2b22 : rack ? 0xffa3231a : mesa ? 0xffb35a10 : blackface ? 0xff5d6468 : hotRod ? 0xff7d7354 : jazz ? 0xff7d6a35 : krueger ? 0xff4d6370 : hiwatt ? 0xff5a5e62 : orange ? 0xffc4540c : plexi ? 0xff8a6a2c : 0xffb3231a));
     setColour (juce::PopupMenu::highlightedTextColourId, Colours::white);
     setColour (juce::BubbleComponent::backgroundColourId, dark);
     setColour (juce::BubbleComponent::outlineColourId, ink.withAlpha (0.5f));
@@ -236,6 +164,8 @@ AmpLook::AmpLook (const lvas::AmpModel& amp)
 
 juce::Font AmpLook::nameFont (float size) const
 {
+    if (scene != nullptr)
+        return scene->nameFont (size);
     if (orange) // heavy, rounded capitals
         return rounded (size * 0.98f).withExtraKerningFactor (0.04f);
     if (blackface || plexi) // brush lettering, like the panel's
@@ -253,6 +183,8 @@ juce::Font AmpLook::nameFont (float size) const
 
 juce::Font AmpLook::labelFont (float size) const
 {
+    if (scene != nullptr)
+        return scene->labelFont (size);
     if (blackface)
         return futura (size - 1.5f, "Bold").withExtraKerningFactor (0.05f);
     if (mesa)
@@ -266,6 +198,8 @@ juce::Font AmpLook::valueFont (float size) const { return sans (size); }
 
 juce::ColourGradient AmpLook::trim (Rect r) const
 {
+    if (scene != nullptr)
+        return vertical (r, scene->trim[0], scene->trim[1], scene->trim[2]);
     if (blackface) // the white line round the panel
         return vertical (r, Colour (0xfff4f4f0), Colour (0xffeeeeea), Colour (0xffdededa));
     if (mesa) // grey piping
@@ -283,6 +217,8 @@ juce::ColourGradient AmpLook::trim (Rect r) const
 
 juce::ColourGradient AmpLook::panelFill (Rect r) const
 {
+    if (scene != nullptr)
+        return vertical (r, scene->panel[0], scene->panel[1], scene->panel[2]);
     if (blackface)
         return vertical (r, Colour (0xff1b1b1d), Colour (0xff131315), Colour (0xff0d0d0f));
     if (jazz || krueger || hiwatt)
@@ -369,6 +305,11 @@ void AmpLook::drawGrille (juce::Graphics& g, Rect area) const
     juce::Graphics::ScopedSaveState saved (g);
     g.reduceClipRegion (area.toNearestInt());
 
+    if (scene != nullptr)
+    {
+        scene->drawPicture (g, area);
+        return;
+    }
     if (voxGrey) // black, crossed by thin threads: white one way, red and green the other
     {
         g.fillAll (Colour (0xff131416));
@@ -590,7 +531,7 @@ void AmpLook::drawGrille (juce::Graphics& g, Rect area) const
 
 void AmpLook::drawBackground (juce::Graphics& g) const
 {
-    g.setFillType (juce::FillType (makeTolex (orange), juce::AffineTransform::scale (0.5f)));
+    g.setFillType (juce::FillType (makeTolex (orange ? Colour (0xffe8650f) : scene != nullptr ? scene->covering : Colour()), juce::AffineTransform::scale (0.5f)));
     g.fillRect (0, 0, layout::width, layout::height);
 
     // Panel, with faint horizontal brushing.
@@ -643,7 +584,7 @@ void AmpLook::drawBackground (juce::Graphics& g) const
         g.setFont (sans (12.0f, "Bold").withExtraKerningFactor (0.03f));
         g.drawText ("ACTIVE EQUALIZATION", title, juce::Justification::centred, false);
     }
-    if (rack || (! blackface && ! mesa && ! hotRod && ! jazz && ! krueger && ! hiwatt && ! plexi)) // the others have none showing
+    if (rack || (! blackface && ! mesa && ! hotRod && ! jazz && ! krueger && ! hiwatt && ! plexi && scene == nullptr)) // the others have none showing
     for (auto corner : { face.getTopLeft().translated (14, 14), face.getTopRight().translated (-14, 14),
                          face.getBottomLeft().translated (14, -14), face.getBottomRight().translated (-14, -14) })
         drawScrew (g, corner.x, corner.y);
@@ -692,10 +633,13 @@ void AmpLook::drawBackground (juce::Graphics& g) const
     }
 
     g.setColour (panelInk.withAlpha (blackface ? 0.9f : 0.3f));
-    g.fillRect ((float) layout::panel.getX() + 36.0f, (float) layout::dividerY, (float) layout::panel.getWidth() - 72.0f, 1.0f);
+    if (scene != nullptr)
+        scene->drawDivider (g, { (float) layout::panel.getX() + 24.0f, (float) layout::dividerY - 11.0f, (float) layout::panel.getWidth() - 48.0f, 24.0f });
+    else
+        g.fillRect ((float) layout::panel.getX() + 36.0f, (float) layout::dividerY, (float) layout::panel.getWidth() - 72.0f, 1.0f);
 
     for (auto [x, text] : std::initializer_list<std::pair<int, juce::String>> { { small.lowCut, "Low Cut" }, { small.highCut, "High Cut" }, { small.sensitivity, "Sensitivity" },
-                                                                                 { small.reverb, "Reverb" }, { small.speed, "Speed" }, { small.depth, depthName } })
+                                                                                 { small.reverb, reverbName }, { small.speed, speedName }, { small.depth, depthName } })
     {
         if (x == 0)
             continue;
@@ -731,7 +675,7 @@ void AmpLook::drawBackground (juce::Graphics& g) const
     // Kept inside the frame, so no glow shows around the EQ view.
     juce::Graphics::ScopedSaveState saved (g);
     g.reduceClipRegion (layout::eqView);
-    drawLamp (g, (float) layout::lamp.x, (float) layout::lamp.y);
+    (scene != nullptr ? scene->drawLamp : drawLamp) (g, (float) layout::lamp.x, (float) layout::lamp.y);
 }
 
 const juce::Image& AmpLook::getBackground (float scale)
@@ -993,6 +937,11 @@ void AmpLook::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, f
 
     const auto role = (KnobColour) (int) slider.getProperties().getWithDefault ("knobColour", 0);
     const bool allRed = ! (vox || mesa || blackface || hotRod || jazz || krueger || hiwatt || plexi); // the Deluxe 85: Drive has to be something else
+    if (scene != nullptr)
+    {
+        scene->drawKnob (g, cx, cy, r, a, role);
+        return;
+    }
     const auto dye = role == KnobColour::drive ? Colour (allRed ? 0xffffa21c : 0xffe8261a) : role == KnobColour::artifacts ? Colour (0xff2b7cf0) : Colour();
 
     if (rack)
@@ -1079,12 +1028,12 @@ void AmpLook::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int
     {
         g.setGradientFill (trim (area));
         g.fillRoundedRectangle (area, 5.0f);
-        g.setColour (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi ? Colour (hover ? 0xff2c2d30 : 0xff121214) : Colour (hover ? 0xff2a231d : 0xff17120f));
+        g.setColour (scene != nullptr ? (hover ? scene->boxHover : scene->box) : blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi ? Colour (hover ? 0xff2c2d30 : 0xff121214) : Colour (hover ? 0xff2a231d : 0xff17120f));
         g.fillRoundedRectangle (area.reduced (3.0f), 3.5f);
         drawArrow (g, area.getRight() - 24.0f, area.getCentreY(), area.getHeight() > 40.0f ? 6.0f : 4.5f, ink);
         return;
     }
-    g.setColour (Colours::black.withAlpha ((hover ? 0.55f : 0.38f) + (plexi ? 0.4f : 0.0f))); // its panel is light
+    g.setColour (scene != nullptr ? (hover ? scene->boxHover : scene->panelBox) : Colours::black.withAlpha ((hover ? 0.55f : 0.38f) + (plexi ? 0.4f : 0.0f))); // its panel is light
     g.fillRoundedRectangle (area.reduced (0.5f), 5.0f);
     g.setColour (ink.withAlpha (0.35f));
     g.drawRoundedRectangle (area.reduced (0.5f), 5.0f, 1.0f);
@@ -1104,7 +1053,7 @@ juce::Font AmpLook::getComboBoxFont (juce::ComboBox& box)
 {
     if (box.getTitle() == "Speakers" && box.getWidth() < layout::speakers.getWidth())
         return sans (13.5f, "Bold"); // above the EQ curve: the longest name with its amp has to fit
-    if (box.getProperties()["badge"] && (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi) && box.getTitle() != "Amp")
+    if (box.getProperties()["badge"] && (scene != nullptr || blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi) && box.getTitle() != "Amp")
         return labelFont (hotRod ? 14.5f : 17.0f); // only the amp's name is in its lettering
     return box.getProperties()["badge"] ? nameFont ((float) box.getHeight() * 0.35f + 8.5f) : sans (13.5f);
 }
@@ -1120,7 +1069,9 @@ void AmpLook::drawButtonBackground (juce::Graphics& g, juce::Button& button, con
     const auto area = button.getLocalBounds().toFloat();
     g.setGradientFill (trim (area));
     g.fillRoundedRectangle (area, 4.0f);
-    if (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi)
+    if (scene != nullptr)
+        g.setColour (down ? scene->boxDown : hover ? scene->boxHover : scene->box);
+    else if (blackface || mesa || hotRod || jazz || krueger || hiwatt || plexi)
         g.setColour (Colour (down ? 0xff3b3c40 : hover ? 0xff2c2d30 : 0xff121214));
     else
         g.setColour (Colour (down ? 0xff3a3129 : hover ? 0xff2a231d : 0xff17120f));

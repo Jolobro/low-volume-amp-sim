@@ -1,0 +1,1196 @@
+{
+  "id": "satellite",
+  "name": "Derelict Satellite",
+  "group": "Originals",
+  "order": 29,
+  "look": "satellitePanel",
+  "cones": 1,
+  "tone": {
+    "circuit": "satellite",
+    "reference": {
+      "beacon": 5.0,
+      "drift": 5.0,
+      "gravity": 5.0
+    },
+    "note": "Each knob is one of the voice's bells."
+  },
+  "startsAt": {
+    "drive": 2.5,
+    "reverb": 3.0,
+    "note": "Where these are when the amp is first chosen, 0-10. The real amps all start at 0."
+  },
+  "artifacts": {
+    "sagDb": 2.0,
+    "bloomDb": 3.0,
+    "lowGiveDb": 2.0,
+    "softenDb": 3.0,
+    "note": "dB with the knob at 10. Chosen: slow to let go."
+  },
+  "drive": {
+    "note": "A receiver that overloads all at once: straight, then flat. No power amp. See Tools/derive_drive.py.",
+    "power": null,
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "gain",
+            "amount": 0.2
+          },
+          {
+            "type": "shelf",
+            "zeroHz": 40.0,
+            "poleHz": 200
+          },
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 0,
+            "taper": 0.25
+          },
+          {
+            "type": "gain",
+            "amount": 0.83333
+          },
+          {
+            "type": "rails",
+            "gain": 14,
+            "top": 1.0,
+            "sharpness": 5
+          },
+          {
+            "type": "tone"
+          }
+        ],
+        "levelDb": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.2
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.3,
+            0.8,
+            1.5
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.2,
+            0.5,
+            1.2,
+            2.1,
+            3.3,
+            4.7
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.3,
+            0.6,
+            1.5,
+            2.7,
+            4.2,
+            5.8,
+            7.4,
+            9.1
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.2,
+            0.6,
+            1.2,
+            2.0,
+            2.8,
+            4.7,
+            6.6,
+            8.4,
+            10.3,
+            12.2,
+            14.1
+          ]
+        ]
+      }
+    ]
+  },
+  "reverb": {
+    "source": "Chosen: a hall, with nothing in it.",
+    "type": "hall",
+    "seconds": 3.0,
+    "topHz": 6000,
+    "bassHz": 250,
+    "fullDb": 2,
+    "stereo": true
+  },
+  "specials": [
+    {
+      "type": "ring",
+      "knob": "Orbit",
+      "start": 4
+    },
+    {
+      "type": "dropouts",
+      "knob": "Signal Loss",
+      "start": 3
+    }
+  ],
+  "speakers": [
+    {
+      "name": "Hull Plate",
+      "from": "Satellite"
+    },
+    {
+      "name": "Greenbacks",
+      "from": "AC30, Bluesbreaker",
+      "source": "Greenbacks minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 0.89,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 95.6831,
+          "q": 1.0605,
+          "gain": 1.71321,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 461.6083,
+          "q": 0.59416,
+          "gain": 1.57575,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 147.1396,
+          "q": 0.73201,
+          "gain": -1.58104,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1463.7815,
+          "q": 1.57475,
+          "gain": -6.091,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 392.0071,
+          "q": 1.44889,
+          "gain": -2.367,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3697.3047,
+          "q": 0.96801,
+          "gain": 5.48424,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6936.303,
+          "q": 1.41826,
+          "gain": -3.42116,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue",
+      "from": "AC30, AC50",
+      "source": "Alnico Blue minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -1.16,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 742.7218,
+          "q": 1.93849,
+          "gain": 1.70573,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 852.1488,
+          "q": 0.20644,
+          "gain": 0.61705,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 52.0723,
+          "q": 0.33003,
+          "gain": 0.86589,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1476.846,
+          "q": 1.77728,
+          "gain": -6.45187,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4879.6706,
+          "q": 1.68928,
+          "gain": 2.23777,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2549.2651,
+          "q": 1.08356,
+          "gain": 4.69146,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.74293,
+          "gain": 1.16439,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12K",
+      "from": "Twin, Deluxe",
+      "source": "Jensen C12K minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.56,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 54.8274,
+          "q": 0.99417,
+          "gain": -2.94788,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 160.5477,
+          "q": 0.54709,
+          "gain": 1.97255,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 160.5477,
+          "q": 0.54709,
+          "gain": 1.97255,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 183.1286,
+          "q": 1.10023,
+          "gain": -1.68111,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2627.0286,
+          "q": 1.53453,
+          "gain": 3.95235,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5876.3503,
+          "q": 1.3557,
+          "gain": -5.56297,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1758.2684,
+          "q": 0.67416,
+          "gain": -2.72934,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12N",
+      "from": "Twin",
+      "source": "Jensen C12N minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.1,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 49.1064,
+          "q": 1.73683,
+          "gain": -1.41269,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 603.2953,
+          "q": 1.3648,
+          "gain": -2.31554,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 464.945,
+          "q": 1.25524,
+          "gain": 1.39976,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 11067.3257,
+          "q": 0.93312,
+          "gain": -2.38424,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2314.6598,
+          "q": 3.97571,
+          "gain": 1.97378,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6911.5538,
+          "q": 1.50778,
+          "gain": 4.98288,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3269.605,
+          "q": 2.22217,
+          "gain": 1.98208,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen N12K",
+      "from": "Twin",
+      "source": "Jensen N12K minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.08,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 55.9369,
+          "q": 0.92783,
+          "gain": -2.44335,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 107.6672,
+          "q": 1.09213,
+          "gain": 3.12931,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 426.5605,
+          "q": 0.76577,
+          "gain": 1.27472,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.53513,
+          "gain": -0.99421,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2556.9972,
+          "q": 1.47812,
+          "gain": 3.84179,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6492.4664,
+          "q": 1.29825,
+          "gain": -6.69703,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1728.8393,
+          "q": 0.48243,
+          "gain": -3.23192,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion V-Type",
+      "from": "Twin, SV20",
+      "source": "Celestion V-Type minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 5.86,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 58.6084,
+          "q": 0.31665,
+          "gain": -1.46662,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 16000.0,
+          "q": 1.07383,
+          "gain": -3.64491,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 104.2767,
+          "q": 0.29044,
+          "gain": -2.24181,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1393.2736,
+          "q": 1.54565,
+          "gain": -7.92557,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 411.0272,
+          "q": 0.657,
+          "gain": -3.33578,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7946.5327,
+          "q": 1.63015,
+          "gain": -2.13303,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6034.6107,
+          "q": 1.72145,
+          "gain": -2.66872,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion A-Type",
+      "from": "DeVille, Blues Jr",
+      "source": "Celestion A-Type minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.02,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.9671,
+          "gain": 2.16277,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3208.6267,
+          "q": 2.22355,
+          "gain": 2.32935,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2631.659,
+          "q": 0.25886,
+          "gain": 1.32985,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1207.8686,
+          "q": 1.36872,
+          "gain": -4.25304,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 160.9352,
+          "q": 0.44595,
+          "gain": -1.14322,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5824.8967,
+          "q": 1.73509,
+          "gain": -8.46042,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 92.4532,
+          "q": 0.49807,
+          "gain": 0.33792,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Vintage 30",
+      "from": "Trem-O-Verb",
+      "source": "Vintage 30 minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.15,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 43.3835,
+          "q": 0.89444,
+          "gain": 1.54958,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 609.3517,
+          "q": 0.25697,
+          "gain": -6.72409,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 675.54,
+          "q": 1.14955,
+          "gain": 5.62934,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3083.2907,
+          "q": 1.20302,
+          "gain": 6.36866,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 253.1007,
+          "q": 0.89456,
+          "gain": 4.62677,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.5731,
+          "gain": 0.45128,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6493.8844,
+          "q": 1.84315,
+          "gain": -3.0706,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12M-70",
+      "from": "TriAxis",
+      "source": "G12M-70 minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.73,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 62.0713,
+          "q": 0.92817,
+          "gain": -1.94278,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 204.381,
+          "q": 1.55312,
+          "gain": -0.78715,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1370.1879,
+          "q": 2.12481,
+          "gain": -2.58176,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 110.0008,
+          "q": 1.49717,
+          "gain": 3.23429,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2475.9359,
+          "q": 1.58529,
+          "gain": 6.00033,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 9763.9715,
+          "q": 1.78962,
+          "gain": 1.78315,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.52118,
+          "gain": -0.28567,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12T-75",
+      "from": "TriAxis, JCM800/900",
+      "source": "G12T-75 minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -3.44,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 89.0793,
+          "q": 2.18786,
+          "gain": -2.2618,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 258.8769,
+          "q": 0.87867,
+          "gain": -4.29553,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1470.6659,
+          "q": 1.41648,
+          "gain": -7.48514,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 283.4373,
+          "q": 0.25587,
+          "gain": 7.39083,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 13088.352,
+          "q": 0.28903,
+          "gain": 2.8918,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2739.5771,
+          "q": 1.40543,
+          "gain": 6.68201,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5889.1444,
+          "q": 1.39226,
+          "gain": 3.399,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fender Special Design",
+      "from": "Deluxe 85",
+      "source": "Fender Special Design minus Hull Plate, from published responses, with Eminence's Legend 1258 standing in for Fender's and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.06,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 1378.4826,
+          "q": 0.10153,
+          "gain": -2.2493,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 58.3208,
+          "q": 3.2003,
+          "gain": -1.35223,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1377.3454,
+          "q": 0.10153,
+          "gain": -2.37048,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.9616,
+          "q": 2.62186,
+          "gain": -2.5418,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2632.6924,
+          "q": 1.85582,
+          "gain": 8.04426,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4911.0457,
+          "q": 2.10433,
+          "gain": -4.7751,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 8921.6687,
+          "q": 1.77591,
+          "gain": 1.55757,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Roland Heavy-Duty",
+      "from": "JC-40",
+      "source": "Roland Heavy-Duty minus Hull Plate, from an estimate from the JC-40's presets and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -4.82,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 80.8393,
+          "q": 1.47724,
+          "gain": -2.83828,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 56.6255,
+          "q": 0.37861,
+          "gain": 3.78689,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1707.9414,
+          "q": 1.7167,
+          "gain": -4.53102,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10396.371,
+          "q": 1.50761,
+          "gain": -2.88275,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4323.693,
+          "q": 0.34805,
+          "gain": 6.56717,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3752.6959,
+          "q": 0.80511,
+          "gain": 6.78234,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 158.4554,
+          "q": 0.81284,
+          "gain": 3.823,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Ampeg SVT 8x10",
+      "from": "GK 800RB",
+      "source": "Ampeg SVT 8x10 minus Hull Plate, from published responses, with Eminence's Legend B810 standing in for Ampeg's and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 8.11,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.51699,
+          "gain": -1.3871,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 194.3156,
+          "q": 0.87361,
+          "gain": -3.77958,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1443.5677,
+          "q": 0.33672,
+          "gain": -5.80378,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 627.2113,
+          "q": 1.58639,
+          "gain": -3.77174,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1745.8453,
+          "q": 1.73118,
+          "gain": -5.4225,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6898.5251,
+          "q": 1.64337,
+          "gain": -6.69764,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 43.1711,
+          "q": 0.92807,
+          "gain": -4.41387,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -3.9,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.64479,
+          "gain": 3.95924,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.29588,
+          "gain": 2.18545,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 235.8041,
+          "q": 1.07696,
+          "gain": 1.76034,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 374.5772,
+          "q": 1.09075,
+          "gain": 1.69599,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1465.7693,
+          "q": 2.35203,
+          "gain": -2.60304,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2961.4158,
+          "q": 1.68701,
+          "gain": 5.20872,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.35833,
+          "gain": 0.87559,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 621.6201,
+          "q": 1.38766,
+          "gain": 2.11612,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus Hull Plate, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 5.54,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 49.2914,
+          "q": 0.69154,
+          "gain": -6.29768,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.5757,
+          "gain": -4.74632,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 15228.631,
+          "q": 1.05927,
+          "gain": -2.53395,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 439.2913,
+          "q": 0.47547,
+          "gain": -5.74791,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1330.1724,
+          "q": 0.99858,
+          "gain": -5.06289,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7265.7981,
+          "q": 1.71564,
+          "gain": 5.45286,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 119.9547,
+          "q": 1.28929,
+          "gain": 5.35043,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100",
+      "source": "Alnico Blue + horns minus Hull Plate, from published responses, with the AC100's horns estimated and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -2.32,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 75.3345,
+          "q": 0.23694,
+          "gain": 1.88123,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.63056,
+          "gain": 0.36397,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 138.3806,
+          "q": 0.44261,
+          "gain": 0.34057,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 1.21786,
+          "gain": 0.79038,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1469.057,
+          "q": 1.93063,
+          "gain": -5.81497,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2596.7755,
+          "q": 0.83843,
+          "gain": 5.31316,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7317.7827,
+          "q": 1.52889,
+          "gain": 8.91104,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 717.8973,
+          "q": 1.70222,
+          "gain": 2.04434,
+          "slope": 12
+        }
+      ]
+    }
+  ],
+  "voices": {
+    "refined": {
+      "source": "Made up (Tools/derive_originals.py)",
+      "outputGainDb": -4.32,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 115,
+          "q": 1.0,
+          "slope": 18
+        },
+        {
+          "type": "highCut",
+          "freq": 5400,
+          "q": 1.0,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 110,
+          "q": 1.27279,
+          "gain": 1.0,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 900,
+          "q": 0.98995,
+          "gain": 2.0,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2600,
+          "q": 1.13137,
+          "gain": 3.5,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1700,
+          "q": 3.53553,
+          "gain": 3.0,
+          "slope": 12
+        }
+      ]
+    }
+  }
+}

@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "AmpModel.h"
+#include "Scenes.h"
 
 // How each amp looks: everything is drawn in code, so it stays sharp at any
 // screen scale. The background (covering, panel, lettering, grille) is drawn once
@@ -61,8 +62,12 @@ struct SmallRow { int lowCut, highCut, sensitivity, reverb, speed, depth, radius
 constexpr SmallRow threeSmall { 145, 445, 745, 0, 0, 0 }, fourSmall { 94, 328, 562, 780, 0, 0 }, fiveSmall { 74, 258, 442, 0, 632, 816 };
 // Six only fit a size smaller. The chorus has a menu under Speed, and the tremolos have a longer name for Depth.
 constexpr SmallRow sixWithChorus { 62, 219, 376, 526, 676, 858, 20, 40, 90, 78, 110 }, sixWithTremolo { 62, 222, 382, 536, 690, 822, 20, 40, 90, 80 };
+// The special effects go where Speed and Depth do. One on its own needs less room.
+constexpr SmallRow oneSpecial { 94, 328, 562, 0, 780, 0 }, oneSpecialWithReverb { 74, 258, 442, 632, 816, 0 };
 inline const SmallRow& smallRow (const lvas::AmpModel& amp)
 {
+    if (! amp.specials.empty())
+        return amp.specials.size() == 1 ? (amp.reverb ? oneSpecialWithReverb : oneSpecial) : amp.reverb ? sixWithTremolo : fiveSmall;
     return amp.reverb ? amp.chorus ? sixWithChorus : amp.hasSpeedAndDepth() ? sixWithTremolo : fourSmall : amp.hasSpeedAndDepth() ? fiveSmall : threeSmall;
 }
 } // namespace layout
@@ -74,10 +79,10 @@ public:
 
     const juce::Image& getBackground (float scale);
     juce::Colour getInk() const noexcept { return ink; }
-    juce::Colour getCurveColour() const noexcept { return juce::Colour (voxGrey ? 0xffdfe3e6 : vox ? 0xfff0bb55 : rack ? 0xffff4a38 : mesa ? 0xffff9a3c : hotRod ? 0xfff2d48c : jazz ? 0xffe0bc5c : krueger ? 0xff9fd0e8 : hiwatt ? 0xffe8ecee : orange ? 0xffff8a2a : plexi ? 0xffffc95e : 0xffff5440); }
+    juce::Colour getCurveColour() const noexcept { return scene != nullptr ? scene->curve : juce::Colour (voxGrey ? 0xffdfe3e6 : vox ? 0xfff0bb55 : rack ? 0xffff4a38 : mesa ? 0xffff9a3c : hotRod ? 0xfff2d48c : jazz ? 0xffe0bc5c : krueger ? 0xff9fd0e8 : hiwatt ? 0xffe8ecee : orange ? 0xffff8a2a : plexi ? 0xffffc95e : 0xffff5440); }
     // Whether something sits below the meters, so they have to move up.
     bool raisesMeters() const noexcept { return blackface || hotRod || blackCloth || ! jackNames.isEmpty() || bright || extraKnob; }
-    juce::Colour getScreenColour() const noexcept { return juce::Colour (vox && ! voxGrey ? 0xff1a0f0b : 0xff101113); }
+    juce::Colour getScreenColour() const noexcept { return scene != nullptr ? scene->screen : juce::Colour (vox && ! voxGrey ? 0xff1a0f0b : 0xff101113); }
 
     // A small label's font, for the value boxes.
     juce::Font valueFont (float size = 14.0f) const;
@@ -95,7 +100,7 @@ public:
     static void makeBadge (juce::ComboBox& box) { box.getProperties().set ("badge", true); }
 
     // Drive's knob is red and Artifacts' blue, in whatever shape the amp's own knobs have.
-    enum class KnobColour { plain, drive, artifacts };
+    using KnobColour = ::KnobColour;
     static void setKnobColour (juce::Slider& knob, KnobColour c) { knob.getProperties().set ("knobColour", (int) c); }
 
 private:
@@ -118,8 +123,9 @@ private:
          hotRod, jazz, krueger, hiwatt,
          orange, whitePiping, blackCloth, plexi, // the Orange and the 1980s and 1990s Marshalls share the plexi's light panel, so they set 'plexi' too
          bright, contour, extraKnob;
+    const Scene* scene; // a made-up amp's whole look, or null
     layout::SmallRow small;
-    juce::String depthName;
+    juce::String reverbName, speedName, depthName;
     int numCones;
     juce::StringArray modelWords; // the name without the maker's
     size_t toneCount;
@@ -130,13 +136,6 @@ private:
     juce::Image background;
     float backgroundScale = 0.0f;
 };
-
-// The knobs' sweep, shared with the printed scales.
-namespace knobs
-{
-constexpr float sweep = juce::degreesToRadians (140.0f);
-inline float angle (float proportion) { return sweep * (2.0f * proportion - 1.0f); }
-} // namespace knobs
 
 // A needle meter.
 class NeedleMeter final : public juce::Component

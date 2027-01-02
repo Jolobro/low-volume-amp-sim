@@ -17,6 +17,7 @@ struct AmpSettings
     ChorusSettings chorus; // these three only on amps that have them, and channels that do
     ReverbSettings reverb;
     TremoloSettings tremolo;
+    SpecialKnobs specials {}; // the made-up amps' own effects
     ToneKnobs tone {};
     bool bright = false; // only amps with a Bright switch
     bool contour = false; // likewise
@@ -47,7 +48,7 @@ AmpSettings defaultSettings (const AmpModel&);
 
 // One amp's whole signal path: vibrato circuit (on that channel only), tone controls (with Drive's stages
 // around them), Artifacts, the channel's voice, the speaker's change to it and the cabinet's, then Low Cut and High Cut, then
-// its reverb, tremolo and chorus, then Master volume.
+// any special effects, its reverb, tremolo and chorus, then Master volume.
 class AmpEngine
 {
 public:
@@ -66,6 +67,7 @@ private:
     void prepareCuts (const AmpSettings&);
     ReverbSettings reverbOn (const AmpSettings&) const noexcept; // none on a channel without it
     TremoloSettings tremoloOn (const AmpSettings&) const noexcept;
+    void processBlock (float* const* channels, int numChannels, int numSamples, const AmpSettings&, const float* playing) noexcept;
     void processDriven (float* const* channels, int numChannels, int numSamples, const AmpSettings&) noexcept;
 
     double sampleRate = 48000.0;
@@ -113,6 +115,7 @@ private:
     // Two one-pole smoothers in series, so the level moves without a corner.
     double volumeA = 1.0, volume = 1.0, volumeCoeff = 1.0;
     CutFilter lowCut { BandType::lowCut }, highCut { BandType::highCut };
+    std::optional<SpecialStage> special;
     std::optional<ReverbStage> reverb;
     std::optional<TremoloStage> tremolo;
     std::optional<ChorusStage> chorus;

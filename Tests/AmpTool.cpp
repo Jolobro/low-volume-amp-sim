@@ -78,6 +78,10 @@
 //       Checks the amp's tremolo: untouched audio at 0, its speed and depth against the
 //       circuit's, the same loudness on average, and no clicks.
 //
+//   AmpTool special AMP.json
+//       Checks a made-up amp's own effects: untouched audio at 0, about the same loudness,
+//       no clicks, and that each does what it's for.
+//
 //   AmpTool render AMP.json IN.wav OUT.wav [DRIVE]
 //       Plays a DI recording through the amp at its default settings, with Drive at
 //       0 to 10 (0 if not given).
@@ -802,6 +806,18 @@ int runTone (const juce::File& ampFile)
              Solved { ToneCircuitType::demeter, { { { -7.82, -2.64, -0.07, 0.53 }, { 3.69, 4.25, 7.39, 4.99 }, { -4.52, -2.32, 1.07, 3.84 } } } },
              // The AC100, against Tools/derive_ac100.py.
              Solved { ToneCircuitType::ac100, { { { -4.94, -6.66, 8.31, 13.70 }, { 5.38, 0.28, -9.31, -23.60 }, { -14.23, -6.79, 4.69, 6.55 } } } },
+             // The Skywave Receiver's bells, against Tools/derive_skywave.py.
+             Solved { ToneCircuitType::skywave, { { { -5.27, -0.56, 8.30, 1.61 }, { 5.70, 9.85, -7.80, -1.18 }, { -2.79, -8.96, 4.16, 0.82 } } } },
+             // The other made-up amps', against Tools/derive_originals.py.
+             Solved { ToneCircuitType::hadal, { { { -7.03, -0.57, 7.63, 2.17 }, { 7.12, 8.87, -6.51, -1.90 }, { -3.45, -7.69, 3.04, 1.11 } } } },
+             Solved { ToneCircuitType::caldera, { { { -6.85, -0.38, 5.48, 2.12 }, { 6.85, 5.43, -2.85, -1.51 }, { -2.97, -4.89, 0.79, 1.01 } } } },
+             Solved { ToneCircuitType::vacancy, { { { -4.74, -1.57, 4.44, 3.31 }, { 5.06, 8.58, -2.75, -2.91 }, { -2.43, -6.84, 0.56, 1.75 } } } },
+             Solved { ToneCircuitType::substation, { { { -8.00, -0.24, 4.88, 3.04 }, { 8.01, 6.96, -3.20, -2.58 }, { -3.72, -6.03, 0.68, 1.55 } } } },
+             Solved { ToneCircuitType::rollerrink, { { { -5.28, -0.97, 4.00, 4.62 }, { 5.34, 4.53, -1.16, -4.48 }, { -2.30, -3.79, -0.53, 2.56 } } } },
+             Solved { ToneCircuitType::henhouse, { { { -5.67, -0.71, 6.08, 2.41 }, { 6.08, 8.82, -5.20, -1.88 }, { -2.89, -7.82, 2.20, 1.24 } } } },
+             Solved { ToneCircuitType::seance, { { { -4.90, -0.91, 6.99, 1.89 }, { 5.17, 6.46, -4.63, -1.55 }, { -2.22, -5.63, 2.01, 0.91 } } } },
+             Solved { ToneCircuitType::satellite, { { { -6.60, -0.48, 7.23, 1.90 }, { 6.71, 4.29, -3.87, -1.27 }, { -2.83, -3.61, 0.85, 0.80 } } } },
+             Solved { ToneCircuitType::insertcoin, { { { -6.65, -0.63, 5.40, 2.63 }, { 6.69, 5.20, -2.41, -2.15 }, { -2.87, -4.49, 0.40, 1.31 } } } },
              Solved { ToneCircuitType::valco, { { { 20.31, 17.14, 7.84, 4.63 }, { -60.06, -59.49, -57.49, -53.77 }, { 12.37, 10.57, 5.90, 3.70 } } } }
              })
         {
@@ -1480,7 +1496,7 @@ int runDrive (const juce::File& ampFile)
         return x;
     };
 
-    std::printf ("%s\n  power amp: %s\n", amp.name.toRawUTF8(), describeStage (json["drive"]["power"]).toRawUTF8());
+    std::printf ("%s\n  power amp: %s\n", amp.name.toRawUTF8(), json["drive"]["power"].isVoid() ? "none" : describeStage (json["drive"]["power"]).toRawUTF8());
     for (const auto& c : *json["drive"]["chains"].getArray())
     {
         std::printf ("  %s\n", c.hasProperty ("channels") ? juce::JSON::toString (c["channels"], true).toRawUTF8() : "every input");
@@ -2998,9 +3014,10 @@ int runReverb (const juce::File& ampFile)
             left[i] = left[i + 1] + double (tail[i]) * tail[i];
         auto when = [&] (double db) { size_t i = first; while (i < tail.size() && 10.0 * std::log10 (left[i] / left[first] + 1.0e-30) > db) ++i; return double (i) / fs; };
         const double seconds = 60.0 * (when (-35.0) - when (-5.0)) / 30.0;
-        const double wantMs = model.isSpring ? *std::min_element (model.delaysMs.begin(), model.delaysMs.end()) : 30.0;
+        const bool isRoom = model.type == ReverbModel::Type::room || model.type == ReverbModel::Type::echo; // these say when they start
+        const double wantMs = model.isSpring() ? *std::min_element (model.delaysMs.begin(), model.delaysMs.end()) : isRoom ? model.startMs : 30.0;
         std::printf ("  tail     %5.1f kHz: starts after %.0f ms (want about %.0f), dies away in %.1f s (want about %.1f)  %s\n", fs / 1000.0, startMs, wantMs, seconds, model.seconds,
-                     verdict (std::abs (startMs - wantMs) < (model.isSpring ? 4.0 : 12.0) && seconds > 0.7 * model.seconds && seconds < 1.15 * model.seconds && y[0] == y[1]));
+                     verdict (std::abs (startMs - wantMs) < (model.isSpring() ? 4.0 : isRoom ? 1.0 : 12.0) && seconds > 0.7 * model.seconds && seconds < 1.15 * model.seconds && y[0] == y[1]));
 
         if (fs > 47000.0 && fs < 49000.0)
         {
@@ -3016,9 +3033,9 @@ int runReverb (const juce::File& ampFile)
             };
             std::printf ("  tone     against 1 kHz:");
             for (double hz : { 60.0, 125.0, 250.0, 500.0, 2000.0, 3000.0, 4000.0, 6000.0, 9000.0 }) std::printf ("  %.0f Hz %+.0f", hz, band (hz) - band (1000.0));
-            std::printf (" dB  %s\n", verdict (! model.isSpring || band (7000.0) - band (1000.0) < -40.0));
+            std::printf (" dB  %s\n", verdict (! model.isSpring() || band (7000.0) - band (1000.0) < -40.0));
 
-            if (model.isSpring) // the first time round, low notes come before high ones
+            if (model.isSpring()) // the first time round, low notes come before high ones
             {
                 auto arrives = [&] (double hz)
                 {
@@ -3058,7 +3075,7 @@ int runReverb (const juce::File& ampFile)
             std::printf ("  %.0f: %+.1f", knob, top);
         }
         // A spring passes only the middle, so how loud it is depends on how much of that the amp has.
-        std::printf (" dB  %s\n", verdict (std::abs (top - model.fullDb) < (model.isSpring ? 2.5 : 1.0)));
+        std::printf (" dB  %s\n", verdict (std::abs (top - model.fullDb) < (model.isSpring() ? 2.5 : 1.0)));
 
         const auto mono = throughEffects (amp, riff, 48000.0, 2, always (wet (0.5, false))), stereo = throughEffects (amp, riff, 48000.0, 2, always (wet (0.5, true)));
         // Noise for comparing the sides: with a few notes, which of them each side's own echoes favour would count for a lot.
@@ -3171,6 +3188,239 @@ int runTremolo (const juce::File& ampFile)
     return ok ? 0 : 1;
 }
 
+// ---- Special effects ---------------------------------------------------------------
+
+int runSpecial (const juce::File& ampFile)
+{
+    const auto amp = getAmp (ampFile);
+    if (amp.specials.empty())
+    {
+        std::printf ("%s has no special effects\n", amp.name.toRawUTF8());
+        return 0;
+    }
+    bool ok = true;
+    auto verdict = [&ok] (bool pass) { ok &= pass; return pass ? "PASS" : "FAIL"; };
+    const auto base = defaultSettings (amp);
+    auto always = [] (AmpSettings s) { return [s] (double) { return s; }; };
+    constexpr double fs = 48000.0, pi = juce::MathConstants<double>::pi;
+    const auto part = guitarPart (fs);
+
+    {
+        auto plain = amp;
+        plain.specials.clear();
+        const auto off = throughEffects (amp, part, fs, 2, always (base));
+        const auto want = throughEngine (plain, base, part, fs);
+        std::printf ("  off      at 0 it's bit for bit the amp without them  %s\n", verdict (off[0] == want && off[1] == want));
+    }
+
+    // How loud one sine is in something, from a second in.
+    auto toneDb = [&] (const std::vector<float>& y, double hz)
+    {
+        std::complex<double> sum;
+        const size_t from = (size_t) fs;
+        for (size_t i = from; i < y.size(); ++i)
+            sum += double (y[i]) * std::polar (1.0, -2.0 * pi * hz * double (i) / fs) * (0.5 - 0.5 * std::cos (2.0 * pi * double (i - from) / double (y.size() - from)));
+        return 20.0 * std::log10 (4.0 * std::abs (sum) / double (y.size() - from) + 1.0e-12);
+    };
+
+    for (size_t i = 0; i < amp.specials.size(); ++i)
+    {
+        const auto type = amp.specials[i].type;
+        const auto* name = amp.specials[i].knob.toRawUTF8();
+        auto at = [&] (double knob) { auto s = base; s.specials[i] = knob / 10.0; return s; };
+        const auto dry = throughEffects (amp, part, fs, 2, always (base))[0];
+
+        // Turning it up mustn't be turning the amp up. The gate takes away what's quiet, so it's let off.
+        std::printf ("  %-11s loudness against 0:", name);
+        bool steady = true;
+        for (double knob : { 2.0, 5.0, 10.0 })
+        {
+            const double change = rmsDb (throughEffects (amp, part, fs, 2, always (at (knob)))[0]) - rmsDb (dry);
+            steady = steady && std::abs (change) < 3.0;
+            std::printf ("  %.0f: %+.1f", knob, change);
+        }
+        std::printf (" dB  %s\n", verdict (steady));
+
+        // Whatever the host's block size, and dead silent in the end.
+        {
+            auto run = [&] (int block)
+            {
+                std::vector<float> l (part.begin(), part.begin() + 48000 * 2), r (l.size());
+                AmpEngine engine;
+                engine.prepare (amp, fs, 1, at (6.0), 2);
+                for (size_t start = 0; start < l.size(); start += (size_t) block)
+                {
+                    float* chans[] = { l.data() + start, r.data() + start };
+                    engine.process (chans, 2, (int) std::min ((size_t) block, l.size() - start), at (6.0));
+                }
+                return std::pair { l, r };
+            };
+            const auto big = run (2048), small = run (37);
+            std::vector<float> loud (48000 * 6, 0.0f);
+            juce::Random rng (5);
+            for (size_t n = 0; n < 48000; ++n) loud[n] = 2.0f * rng.nextFloat() - 1.0f;
+            auto hot = at (10.0);
+            hot.sensitivityDb = 24.0;
+            const auto y = throughEffects (amp, loud, fs, 2, always (hot));
+            float peak = 0;
+            for (auto v : y[0]) peak = std::isfinite (v) ? std::max (peak, std::abs (v)) : 1.0e9f;
+            const double after = rmsDb (y[0], 48000 * 5);
+            std::printf ("  %-11s blocks of 2048 and of 37 %.0f dB apart  %s;  full-scale noise peaks at %+.0f dBFS, then %.0f dB  %s\n", name, rmsDb (minus (big.first, small.first)) - rmsDb (big.first),
+                         verdict (rmsDb (minus (big.first, small.first)) - rmsDb (big.first) < -90.0 && rmsDb (minus (big.second, small.second)) - rmsDb (big.second) < -90.0),
+                         20.0 * std::log10 (peak), after, verdict (peak < 30.0f && after < -100.0));
+        }
+
+        // The knob thrown about under a held note. The two whose business is corners are let off.
+        if (type != SpecialType::crush && type != SpecialType::dropouts && type != SpecialType::sub && type != SpecialType::whisper)
+        {
+            const auto x = heldNote (330.0, fs, 4.0);
+            const double steadyJump = worstJump (throughEffects (amp, x, fs, 2, always (at (10.0)))[0], 330.0, fs);
+            const double jump = worstJump (throughEffects (amp, x, fs, 2, [&] (double t) { return at (int (t / 0.25) % 2 == 0 ? 10.0 : 0.0); })[0], 330.0, fs);
+            std::printf ("  %-11s knob jumping: steepest corner %.2fx, against %.2fx left alone  %s\n", name, jump, steadyJump, verdict (jump < 1.3 * std::max (steadyJump, 1.5)));
+        }
+
+        // And that it does what it's for.
+        switch (type)
+        {
+            case SpecialType::gate:
+            {
+                std::vector<float> x; // a hard note cut short, then hiss at -66 dBFS
+                juce::Random rng (3);
+                for (int n = 0; n < 4; ++n)
+                {
+                    auto note = pluck (110.0, -12.0, fs, 0.4);
+                    note.resize ((size_t) fs, 0.0f);
+                    x.insert (x.end(), note.begin(), note.end());
+                }
+                for (auto& v : x) v += 0.0008f * (rng.nextFloat() - 0.5f);
+                auto driven = [&] (double knob) { auto s = at (knob); s.drive = 0.7; return s; };
+                const auto open = throughEffects (amp, x, fs, 1, always (driven (0.0)))[0], shut = throughEffects (amp, x, fs, 1, always (driven (5.0)))[0];
+                const double hiss = rmsDb (shut, 48000 * 2 + 30000, 48000 * 3 - 200) - rmsDb (open, 48000 * 2 + 30000, 48000 * 3 - 200);
+                const double note = rmsDb (shut, 48000 * 2, 48000 * 2 + 14400) - rmsDb (open, 48000 * 2, 48000 * 2 + 14400);
+                const double pick = rmsDb (shut, 48000 * 2, 48000 * 2 + 480) - rmsDb (open, 48000 * 2, 48000 * 2 + 480);
+                std::printf ("  %-11s with Drive at 7 it takes %.0f dB off the hiss between notes, %.1f dB off a note and %.1f dB off its first 10 ms  %s\n", name, -hiss, -note, -pick,
+                             verdict (hiss < -50.0 && note > -0.5 && pick > -2.0));
+                break;
+            }
+            case SpecialType::squeeze:
+            {
+                std::array<double, 2> spread {};
+                for (size_t k = 0; k < 2; ++k)
+                {
+                    auto loudness = [&] (double peakDb) { return rmsDb (throughEffects (amp, pluck (220.0, peakDb, fs, 1.0), fs, 1, always (at (k == 0 ? 0.0 : 10.0)))[0]); };
+                    spread[k] = loudness (-9.0) - loudness (-27.0);
+                }
+                std::printf ("  %-11s a soft and a hard note are %.1f dB apart, and %.1f dB with it up  %s\n", name, spread[0], spread[1], verdict (spread[1] < 0.5 * spread[0] && spread[1] > 0.0));
+                break;
+            }
+            case SpecialType::wah:
+            {
+                auto bright = [&] (double peakDb, double knob) // how high its middle is
+                {
+                    auto y = throughEffects (amp, pluck (110.0, peakDb, fs, 0.35), fs, 1, always (at (knob)))[0];
+                    y.resize (size_t (1) << 15, 0.0f);
+                    const auto db = spectrumDb (y, 15);
+                    double sum = 0, moment = 0;
+                    for (size_t n = 40; n < 6000; ++n) { const double p = std::pow (10.0, db[n] / 10.0); sum += p; moment += p * std::log2 (double (n) * fs / 32768.0); }
+                    return moment / sum;
+                };
+                const double opens = bright (-6.0, 10.0) - bright (-34.0, 10.0), without = bright (-6.0, 0.0) - bright (-34.0, 0.0);
+                std::printf ("  %-11s a hard note is %.1f octaves brighter than a soft one, and %.1f without it  %s\n", name, opens, without, verdict (opens > without + 0.5));
+                break;
+            }
+            case SpecialType::ring:
+            {
+                const auto y = throughEffects (amp, heldNote (440.0, fs, 6.0), fs, 2, always (at (10.0)));
+                const double left = toneDb (y[0], 440.0) - toneDb (throughEffects (amp, heldNote (440.0, fs, 6.0), fs, 2, always (base))[0], 440.0);
+                std::printf ("  %-11s at 10 the note itself is %.0f dB down, and the sides differ  %s\n", name, -left, verdict (left < -15.0 && y[0] != y[1]));
+                break;
+            }
+            case SpecialType::dropouts:
+            {
+                const auto y = throughEffects (amp, heldNote (440.0, fs, 20.0), fs, 2, always (at (10.0)))[0];
+                int gaps = 0;
+                bool out = false;
+                for (size_t n = 48000; n + 240 < y.size(); n += 240)
+                {
+                    const bool now = rmsDb (y, n, n + 240) < rmsDb (y, 24000, 48000) - 20.0;
+                    gaps += now && ! out;
+                    out = now;
+                }
+                std::printf ("  %-11s at 10 it cuts out %d times in 19 s, the same way every time  %s\n", name, gaps, verdict (gaps > 10 && gaps < 120 && y == throughEffects (amp, heldNote (440.0, fs, 20.0), fs, 2, always (at (10.0)))[0]));
+                break;
+            }
+            case SpecialType::crush:
+            {
+                const auto y = throughEffects (amp, heldNote (400.0, fs, 3.0), fs, 1, always (at (10.0)))[0], x = throughEffects (amp, heldNote (400.0, fs, 3.0), fs, 1, always (base))[0];
+                const double rest = 10.0 * std::log10 (std::pow (10.0, rmsDb (y, 48000) / 10.0) - 0.5 * std::pow (10.0, toneDb (y, 400.0) / 10.0) + 1e-12) - rmsDb (y, 48000);
+                std::printf ("  %-11s at 10 everything but the note is %.0f dB below the lot  %s\n", name, -rest, verdict (rest > -14.0 && rmsDb (x, 48000) > -80.0));
+                break;
+            }
+            case SpecialType::sub:
+            {
+                std::printf ("  %-11s an octave below each note:", name);
+                bool right = true;
+                for (double hz : { 82.4, 110.0, 196.0, 329.6, 659.3 })
+                {
+                    const auto y = throughEffects (amp, heldNote (hz, fs, 4.0), fs, 1, always (at (10.0)))[0];
+                    const double below = toneDb (y, 0.5 * hz) - toneDb (y, hz);
+                    right = right && below > -9.0;
+                    std::printf ("  %.0f Hz %+.0f dB", hz, below);
+                }
+                std::printf ("  %s\n", verdict (right));
+                break;
+            }
+            case SpecialType::whisper:
+            {
+                const auto y = throughEffects (amp, heldNote (220.0, fs, 4.0), fs, 2, always (at (10.0)));
+                const double rest = toneDb (y[0], 220.0) - 3.0 - rmsDb (y[0], 48000);
+                std::printf ("  %-11s at 10 the note is %.0f dB below the breath  %s\n", name, -rest, verdict (rest < -5.0));
+                break;
+            }
+            case SpecialType::voices:
+            {
+                // What it lets through, a moment at a time, from a steady buzz: the lower resonance has to move.
+                std::vector<float> x ((size_t) (10.0 * fs));
+                for (size_t n = 0; n < x.size(); ++n) x[n] = 0.2f * (float) (std::fmod (110.0 * double (n) / fs, 1.0) - 0.5);
+                const auto y = throughEffects (amp, x, fs, 1, always (at (10.0)))[0];
+                double lowest = 1e9, highest = 0;
+                for (size_t from = 48000; from + 8192 < y.size(); from += 24000)
+                {
+                    const auto db = spectrumDb ({ y.begin() + (long) from, y.begin() + (long) from + 8192 }, 13);
+                    double best = -1e9, where = 0;
+                    for (size_t n = (size_t) (1000.0 * 8192 / fs); n < (size_t) (3200.0 * 8192 / fs); ++n)
+                        if (db[n] > best) { best = db[n]; where = double (n) * fs / 8192.0; }
+                    lowest = std::min (lowest, where);
+                    highest = std::max (highest, where);
+                }
+                std::printf ("  %-11s on a steady note its upper resonance wanders from %.0f to %.0f Hz  %s\n", name, lowest, highest, verdict (highest > 1.4 * lowest));
+                break;
+            }
+        }
+    }
+
+    for (double rate : { 44100.0, 96000.0 })
+    {
+        auto s = base;
+        s.specials = { 0.6, amp.specials.size() > 1 ? 0.6 : 0.0 };
+        const double change = rmsDb (throughEffects (amp, guitarPart (rate), rate, 2, always (s))[0]) - rmsDb (throughEffects (amp, part, fs, 2, always (s))[0]);
+        std::printf ("  rate     %.1f kHz: %+.1f dB against 48 kHz  %s\n", rate / 1000.0, change, verdict (std::abs (change) < 1.0));
+    }
+    {
+        auto s = base;
+        s.specials = { 0.6, amp.specials.size() > 1 ? 0.6 : 0.0 };
+        const auto x = heldNote (220.0, fs, 20.0);
+        for (const auto& [setting, name] : { std::pair { base, "off" }, std::pair { s, "on" } })
+        {
+            const auto begin = juce::Time::getMillisecondCounterHiRes();
+            throughEffects (amp, x, fs, 2, always (setting));
+            std::printf ("  CPU      %-4s %.2f%% of one core\n", name, (juce::Time::getMillisecondCounterHiRes() - begin) / 200.0);
+        }
+    }
+    std::printf (ok ? "ALL PASS\n" : "FAILED\n");
+    return ok ? 0 : 1;
+}
+
 // ---- Chorus ------------------------------------------------------------------------
 
 int runChorus (const juce::File& ampFile)
@@ -3264,7 +3514,7 @@ int runChorus (const juce::File& ampFile)
     // 2. What each side plays, and how the delay moves, at every sample rate.
     for (double fs : { 44100.0, 48000.0, 96000.0 })
     {
-        const size_t cycle = 480; // a low note, so that a cycle is longer than the delay
+        const size_t cycle = model.longestMs < 4.5 ? 480 : 960; // a low note, so that a cycle is longer than the delay
         const auto x = sine (fs / double (cycle), fs, 9.0);
         const auto direct = play (x, fs, 1, [&] (double) { return base; })[0];
         const auto fixed = play (x, fs, 2, [&] (double) { return with (ChorusMode::fixed, 5.0, 0.3); });
@@ -3445,7 +3695,7 @@ int runChorus (const juce::File& ampFile)
             const double sweep = t.mode == ChorusMode::vibrato ? t.depth / 10.0 * std::min (model.vibratoSweepMs, 1000.0 * (std::exp2 (model.vibratoCents / 1200.0) - 1.0) / (pi * speedOf (t)))
                                                                : (t.mode == ChorusMode::fixed ? 1.0 : t.depth / 10.0) * (model.longestMs - model.shortestMs);
             right = right && std::abs (r.longest - r.shortest - sweep) < 0.1 * sweep + 0.01 && (sweep < 0.1 || std::abs (r.hz / (t.mode == ChorusMode::fixed ? model.fixedHz : speedOf (t)) - 1.0) < 0.01);
-            right = right && (sweep < 0.1 || std::abs (r.shape - (t.mode == ChorusMode::vibrato ? 0.71 : 0.58)) < 0.05);
+            right = right && (sweep < 0.1 || std::abs (r.shape - (t.mode == ChorusMode::vibrato ? 0.71 : 0.58)) < 0.055); // the fastest triangles are read a little rounded
             const auto& left = readings[take].sides[0];
             right = right && (t.mode == ChorusMode::vibrato ? std::abs (left.longest - r.longest) < 0.05 : std::abs (left.longest) < 0.01 && left.hz <= 0.0);
         }
@@ -3599,6 +3849,7 @@ int main (int argc, char** argv)
         if (args[0] == "chorus" && args.size() == 2) return runChorus (file (args[1]));
         if (args[0] == "reverb" && args.size() == 2) return runReverb (file (args[1]));
         if (args[0] == "tremolo" && args.size() == 2) return runTremolo (file (args[1]));
+        if (args[0] == "special" && args.size() == 2) return runSpecial (file (args[1]));
         if (args[0] == "chorustest" && args.size() == 2) return runChorusTest (file (args[1]));
         if (args[0] == "chorusread" && args.size() == 2) return runChorusRead (file (args[1]));
         if (args[0] == "channels" && args.size() == 2) return runChannels (file (args[1]));
@@ -3622,6 +3873,6 @@ int main (int argc, char** argv)
 
     std::fprintf (stderr, "usage:\n  AmpTool test AMP.json\n  AmpTool reduce AMP.json VOICE MAX_BANDS\n"
                           "  AmpTool impulse OUT.wav SAMPLE_RATE\n  AmpTool compare BOUNCE.wav AMP.json VOICE\n"
-                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool drive AMP.json\n  AmpTool playing\n  AmpTool vibrato AMP.json\n  AmpTool chorus AMP.json\n  AmpTool chorustest OUT.wav\n  AmpTool chorusread RECORDING.wav\n  AmpTool reverb AMP.json\n  AmpTool tremolo AMP.json\n  AmpTool channels AMP.json\n  AmpTool speakers AMP.json\n  AmpTool cabinet AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool render AMP.json IN.wav OUT.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
+                          "  AmpTool cuts AMP.json\n  AmpTool tone AMP.json\n  AmpTool engine AMP.json [AMP.json ...]\n  AmpTool artifacts AMP.json\n  AmpTool drive AMP.json\n  AmpTool playing\n  AmpTool vibrato AMP.json\n  AmpTool chorus AMP.json\n  AmpTool chorustest OUT.wav\n  AmpTool chorusread RECORDING.wav\n  AmpTool reverb AMP.json\n  AmpTool tremolo AMP.json\n  AmpTool special AMP.json\n  AmpTool channels AMP.json\n  AmpTool speakers AMP.json\n  AmpTool cabinet AMP.json\n  AmpTool diff REFERENCE.wav TEST.wav\n  AmpTool render AMP.json IN.wav OUT.wav\n  AmpTool sections AMP.json VOICE SAMPLE_RATE\n");
     return 2;
 }

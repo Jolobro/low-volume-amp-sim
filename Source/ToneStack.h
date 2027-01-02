@@ -33,7 +33,18 @@ enum class ToneCircuitType
     bluesJunior, // Treble, Middle, Bass: the Fender Blues Junior's
     demeter,     // Treble, Middle, Bass, Presence: an approximation of the Demeter TGP-3's clean channel into a VHT Classic
     valco,       // Volume: the Gretsch 6150's only control, which changes its brightness too
-    krueger      // Treble, Hi-Mid, Lo-Mid, Bass, and Contour and Hi Boost switches: the Gallien-Krueger 800RB's active EQ
+    krueger,     // Treble, Hi-Mid, Lo-Mid, Bass, and Contour and Hi Boost switches: the Gallien-Krueger 800RB's active EQ
+    // The made-up amps', one bell each.
+    skywave,     // Bite, Mud, Warmth: the Skywave Receiver
+    hadal,       // Glint, Pressure, Abyss: the Hadal Lantern
+    caldera,     // Flare, Core, Magma: the Caldera Forge
+    vacancy,     // Neon, Dust, Highway: the Vacancy Motel
+    substation, // Arc, Load, Ground: the Substation 8
+    rollerrink, // Glitter, Groove, Bump: the Roller Rink
+    henhouse, // Cluck, Yolk, Straw: the Hen House
+    seance, // Candle, Medium, Grave: the Whispering Parlour
+    satellite, // Beacon, Drift, Gravity: the Derelict Satellite
+    insertcoin // Pixel, Combo, Boss: the Insert Coin
 };
 
 static constexpr size_t numToneKnobs = 4; // the most any amp has

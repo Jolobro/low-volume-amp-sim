@@ -42,6 +42,8 @@ import derive_deleo
 import derive_deville
 import derive_gallagher
 import derive_jcm800
+import derive_originals
+import derive_skywave
 import derive_triaxis
 from derive_channel import FREQS, bell_db, fit_bells, loudness, voice_db
 from derive_jc40 import stack_db as jazz_db
@@ -59,10 +61,13 @@ SPEAKERS = [("Greenbacks", "AC30, Bluesbreaker", "G12M Greenback"), ("Alnico Blu
             ("Ampeg SVT 8x10", "GK 800RB", "Legend B810"), ("Fane F70", "Hiwatt", "Fane F70"),
             ("Jensen C8R", "Gretsch 6150", "Jensen C8R"),
             ("Alnico Blue + horns", "AC100", "Blue + Midax")]
-STAND_INS = {"Legend 1258", "Roland estimate", "Legend B810", "Blue + Midax"}
+# The made-up amps' are made up too, so each is only on its own amp: see made_up_curve().
+OWN_ONLY = [("Receiver Speaker", "Skywave", "Skywave EQ"), *((*a["speaker"], f"{a['speaker'][1]} EQ") for a in derive_originals.AMPS.values())]
+MADE_UP = {key for _, _, key in OWN_ONLY}
+STAND_INS = {"Legend 1258", "Roland estimate", "Legend B810", "Blue + Midax"} | MADE_UP
 
 # What each amp's output stage makes of a speaker's impedance. Left out, as before, for the AC30 and the Deluxe 85,
-# for the JC-40, whose power amp's drawing wasn't found, and for the GK 800RB, whose transistors don't react to it.
+# for the JC-40, whose power amp's drawing wasn't found, for the GK 800RB, whose transistors don't react to it, and for the made-up amps, which have none.
 OUTPUTS = {"bluesbreaker": lambda f, c: output_db(f, c, derive_bluesbreaker.OPEN, derive_bluesbreaker.feedback(f, 0.5)),
            "deluxereverb": lambda f, c: drive_db(f, c, DELUXE_SOURCE),
            "twin": lambda f, c: drive_db(f, c, TWIN_SOURCE),
@@ -70,7 +75,7 @@ OUTPUTS = {"bluesbreaker": lambda f, c: output_db(f, c, derive_bluesbreaker.OPEN
            "triaxis": lambda f, c: output_db(f, c, derive_triaxis.GAIN, derive_triaxis.FEEDBACK),
            "tremoverb": lambda f, c: output_db(f, c, MESA_GAIN, presence_feedback(f, 0.5))}
 OUTPUTS.update({amp: output for amp, (_, _, _, _, output) in {**derive_gallagher.AMPS, **derive_deleo.AMPS, **derive_ac100.AMPS, **derive_jcm800.AMPS}.items()})
-AMPS = ["ac30", "deluxe85", "deluxereverb", "deville", "jc40", "tremoverb", "triaxis", "twin", "gk800rb", "bluesbreaker", *derive_gallagher.AMPS, *derive_deleo.AMPS, *derive_ac100.AMPS, *derive_jcm800.AMPS]
+AMPS = ["ac30", "deluxe85", "deluxereverb", "deville", "jc40", "tremoverb", "triaxis", "twin", "gk800rb", "bluesbreaker", *derive_gallagher.AMPS, *derive_deleo.AMPS, *derive_ac100.AMPS, *derive_jcm800.AMPS, "skywave", *derive_originals.AMPS]
 CLOSE_ENOUGH, LOOSEST, LARGEST_BELL = 1.3, 2.0, 12.0  # dB. Large bells that cancel each other are inexact near the top at 44.1 kHz
 # (bells, gain weight) for pairs whose first good fit is over AmpTool's 0.5 dB at 16 kHz and 44.1 kHz.
 PICKED = {("jc40", "Jensen C12K"): [(11, 0.3)], ("jc40", "Jensen N12K"): [(11, 0.15)], ("jc40", "Celestion A-Type"): [(8, 0.05)],
@@ -86,7 +91,9 @@ PICKED = {("jc40", "Jensen C12K"): [(11, 0.3)], ("jc40", "Jensen N12K"): [(11, 0
           ("jcm800", "Alnico Blue"): [(9, 0.3)], ("jcm800", "Jensen C12K"): [(13, 0.3)], ("jcm800", "Jensen N12K"): [(15, 0.1)],
           ("jcm800", "Celestion A-Type"): [(14, 0.4)], ("jcm800", "G12M-70"): [(13, 0.15)], ("jcm800", "Roland Heavy-Duty"): [(12, 0.05)],
           ("jcm800", "Ampeg SVT 8x10"): [(12, 0.05)], ("jcm800", "Jensen C8R"): [(13, 0.3)],
-          ("valvestate", "Alnico Blue + horns"): [(12, 0.05)]}
+          ("valvestate", "Alnico Blue + horns"): [(12, 0.05)],
+          ("skywave", "Jensen N12K"): [(11, 0.15)], ("skywave", "Ampeg SVT 8x10"): [(10, 0.3)],
+          ("vacancy", "Ampeg SVT 8x10"): [(9, 0.3)], ("substation", "Ampeg SVT 8x10"): [(13, 0.5)]}
 ROLAND = os.path.join(HERE, "roland_estimate_curve.json")
 
 
@@ -103,6 +110,20 @@ def load(name):
         return json.load(f)
 
 
+def made_up_curve(curve_db, others):
+    """A made-up amp's EQ as a speaker. Its steep ends are the Low Cut and High Cut knobs, which stay where they are
+    whatever the speaker, so there it goes over to an average guitar speaker."""
+    average = [sum(c[i] for c in others) / len(others) for i in range(len(FREQS))]
+    difference = [curve_db(f) - a for f, a in zip(FREQS, average)]
+    mids = [d for f, d in zip(FREQS, difference) if 200 < f < 1000]
+    level, out = sum(mids) / len(mids), []
+    for f, a, d in zip(FREQS, average, difference):
+        low = min(max(math.log2(f / 80) / math.log2(125 / 80), 0.0), 1.0)
+        high = min(max(math.log2(7000 / f) / math.log2(7000 / 4000), 0.0), 1.0)
+        out.append(a + (d - level) * low * high)
+    return out
+
+
 def all_curves():
     curves = derive_triaxis.speakers_1994(load_speakers())
     typical = curves["V-Type"][1]  # for those without a published impedance
@@ -117,6 +138,10 @@ def all_curves():
     curves["Blue + Midax"] = derive_ac100.with_horns(celestion["Celestion Blue"]), [*typical, *derive_ac100.HORN_LOAD]
     if os.path.exists(ROLAND):
         curves["Roland estimate"] = load("roland_estimate_curve.json")["Roland estimate"], typical
+    real = [curves[key][0] for _, _, key in SPEAKERS if key not in STAND_INS]
+    curves["Skywave EQ"] = made_up_curve(derive_skywave.curve_db, real), typical  # nothing reacts to its impedance
+    for name, a in derive_originals.AMPS.items():
+        curves[f"{a['speaker'][1]} EQ"] = made_up_curve(lambda f: derive_originals.curve_db(name, f), real), typical
     return curves
 
 
@@ -191,6 +216,8 @@ def job(args):
         kind += ", with Eminence's Legend B810 standing in for Ampeg's"
     if "Blue + Midax" in (own[2], key):
         kind += ", with the AC100's horns estimated"
+    if own[2] in MADE_UP:
+        kind += " and that amp's own made-up EQ"
     speaker = {"name": name, "from": origin, "source": f"{name} minus {own[0]}, from {kind} (Tools/derive_all_speakers.py)",
                "outputGainDb": round(offset + level, 2), "bands": bells}
     return amp_id, name, speaker, f"{len(bells)} bells, max error {worst:.2f} dB, " + "  ".join(f"{FREQS[i]:.0f}: {change[i] + level:+.1f}" for i in range(12, 100, 12))
@@ -235,7 +262,7 @@ def main():
             amp["speakers"] = [{"name": n, "from": origin} for n, origin, _ in SPEAKERS if n == own]
             amp["voices"] = voices
         listed = [s["name"] for s in amp["speakers"]]
-        own = next(s for s in SPEAKERS if s[0] == listed[0])
+        own = next(s for s in SPEAKERS + OWN_ONLY if s[0] == listed[0])
         voice = amp["voices"][amp["channels"][0]["voice"] if "channels" in amp else "refined"]
         # These amps' two channels differ so much that a speaker is levelled for both. The others' were done on the main one.
         voices = list(amp["voices"].values()) if amp_id == "bluesbreaker" or amp_id in derive_gallagher.AMPS else [voice]

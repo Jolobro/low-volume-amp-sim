@@ -14,12 +14,16 @@ struct ReverbSettings
 // One amp's reverb, as described by its JSON file.
 struct ReverbModel
 {
-    bool isSpring = true;         // a spring tank, or else a digital hall
+    enum class Type { spring, hall, room, echo }; // a spring tank, a digital hall, the Skywave Receiver's made-up room, or plain echoes
+    Type type = Type::spring;
+    bool isSpring() const noexcept { return type == Type::spring; }
     std::vector<double> delaysMs; // through each spring, once
     double seconds = 0.0;         // to die away by 60 dB
-    double topHz = 0.0, bassHz = 0.0; // nothing gets through much above and below these
+    double topHz = 0.0, bassHz = 0.0; // nothing gets through much above and below these. Not for the room
+    double startMs = 0.0;         // before the room is heard, or between echoes
     double fullDb = 0.0;          // how loud it is with the knob up, against the direct sound
     bool stereo = false;          // how the real one is
+    juce::String knob { "Reverb" }; // what the amp calls it
 };
 
 // What makes the reverb: see Reverb.cpp.

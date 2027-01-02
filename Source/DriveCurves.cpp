@@ -428,6 +428,22 @@ juce::Result solve (const juce::var& json, Solved& out)
         out = solveRails (gain, top, number (json, "sharpness", 12.0));
         return juce::Result::ok();
     }
+    if (type == "tanh")
+    {
+        // The hyperbolic tangent itself, which flattens out at 1. How hard it's driven is up to the level going in. With a
+        // bias it rests to one side, so one half of the wave clips before the other, as in a tube.
+        const double bias = number (json, "bias", 0.0), rest = std::tanh (bias);
+        constexpr double reach = 9.0;
+        Points points;
+        for (int n = -1800; n <= 1800; ++n)
+        {
+            const double v = reach * n / 1800.0;
+            points.push_back ({ v, std::tanh (v + bias) - rest });
+        }
+        out.curves = finish (std::move (points), -reach, reach);
+        out.notes << (juce::approximatelyEqual (bias, 0.0) ? juce::String ("clips at 1") : "clips at " + juce::String (1.0 - rest, 2) + " and -" + juce::String (1.0 + rest, 2));
+        return juce::Result::ok();
+    }
     if (type == "diodes")
     {
         // An inverting op-amp stage with diodes across its feedback resistor, both ways round.

@@ -40,6 +40,7 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
     if (! json.hasProperty ("order"))
         return juce::Result::fail (out.id + " has no menu 'order'");
     out.order = json["order"];
+    out.group = json["group"].toString();
 
     const auto look = json["look"].toString();
     if (look == "voxPanel")         out.look = AmpLookType::voxPanel;
@@ -56,6 +57,16 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
     else if (look == "hiwattPanel") out.look = AmpLookType::hiwattPanel;
     else if (look == "orangePanel") out.look = AmpLookType::orangePanel;
     else if (look == "kruegerPanel") out.look = AmpLookType::kruegerPanel;
+    else if (look == "skywavePanel") out.look = AmpLookType::skywavePanel;
+    else if (look == "hadalPanel") out.look = AmpLookType::hadalPanel;
+    else if (look == "calderaPanel") out.look = AmpLookType::calderaPanel;
+    else if (look == "vacancyPanel") out.look = AmpLookType::vacancyPanel;
+    else if (look == "substationPanel") out.look = AmpLookType::substationPanel;
+    else if (look == "rollerrinkPanel") out.look = AmpLookType::rollerrinkPanel;
+    else if (look == "henhousePanel") out.look = AmpLookType::henhousePanel;
+    else if (look == "seancePanel") out.look = AmpLookType::seancePanel;
+    else if (look == "satellitePanel") out.look = AmpLookType::satellitePanel;
+    else if (look == "insertcoinPanel") out.look = AmpLookType::insertcoinPanel;
     else return juce::Result::fail (out.id + ": unknown look '" + look + "'");
 
     out.numCones = json.getProperty ("cones", 1);
@@ -82,6 +93,16 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
     else if (circuit == "demeter") out.toneCircuit = ToneCircuitType::demeter;
     else if (circuit == "valco") out.toneCircuit = ToneCircuitType::valco;
     else if (circuit == "krueger") out.toneCircuit = ToneCircuitType::krueger;
+    else if (circuit == "skywave") out.toneCircuit = ToneCircuitType::skywave;
+    else if (circuit == "hadal") out.toneCircuit = ToneCircuitType::hadal;
+    else if (circuit == "caldera") out.toneCircuit = ToneCircuitType::caldera;
+    else if (circuit == "vacancy") out.toneCircuit = ToneCircuitType::vacancy;
+    else if (circuit == "substation") out.toneCircuit = ToneCircuitType::substation;
+    else if (circuit == "rollerrink") out.toneCircuit = ToneCircuitType::rollerrink;
+    else if (circuit == "henhouse") out.toneCircuit = ToneCircuitType::henhouse;
+    else if (circuit == "seance") out.toneCircuit = ToneCircuitType::seance;
+    else if (circuit == "satellite") out.toneCircuit = ToneCircuitType::satellite;
+    else if (circuit == "insertcoin") out.toneCircuit = ToneCircuitType::insertcoin;
     else return juce::Result::fail (out.id + ": unknown tone circuit '" + circuit + "'");
 
     // Knob positions are stored as 0-10, as on the panel.
@@ -96,6 +117,16 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
         if (out.toneReference[i] < 0.0 || out.toneReference[i] > 1.0)
             return juce::Result::fail (out.id + ": tone reference '" + key + "' must be 0 to 10");
     }
+
+    out.startDrive = out.startReverb = out.startTremolo = 0.0;
+    out.startChorus = json["startsAt"]["chorus"];
+    if (const auto start = json["startsAt"]; start.isObject())
+        for (auto [key, value] : { std::pair { "drive", &out.startDrive }, std::pair { "reverb", &out.startReverb }, std::pair { "tremolo", &out.startTremolo } })
+        {
+            *value = static_cast<double> (start.getProperty (key, 0.0)) / 10.0;
+            if (*value < 0.0 || *value > 1.0)
+                return juce::Result::fail (out.id + ": startsAt '" + key + "' must be 0 to 10");
+        }
 
     // Channels, each with its voice. An amp with just one needn't list it.
     out.voices.clear();
@@ -192,17 +223,32 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
         const auto what = out.id + ": reverb";
         ReverbModel model;
         const auto type = reverb["type"].toString();
-        if (type != "spring" && type != "hall")
-            return juce::Result::fail (what + " 'type' must be spring or hall");
-        model.isSpring = type == "spring";
-        if (const auto r = readNumbers (reverb, what, { { "seconds", &model.seconds }, { "topHz", &model.topHz }, { "bassHz", &model.bassHz } }); r.failed())
+        if (type == "spring")    model.type = ReverbModel::Type::spring;
+        else if (type == "hall") model.type = ReverbModel::Type::hall;
+        else if (type == "room") model.type = ReverbModel::Type::room;
+        else if (type == "echo") model.type = ReverbModel::Type::echo;
+        else return juce::Result::fail (what + " 'type' must be spring, hall, room or echo");
+        const bool isRoom = model.type == ReverbModel::Type::room; // it has its own way of losing the treble
+        if (model.type == ReverbModel::Type::echo)
+        {
+            if (const auto r = readNumbers (reverb, what, { { "startMs", &model.startMs } }); r.failed())
+                return r;
+            if (model.startMs < 20.0 || model.startMs > 1000.0)
+                return juce::Result::fail (what + " 'startMs' must be 20 to 1000");
+        }
+        if (reverb.hasProperty ("knob"))
+            model.knob = reverb["knob"].toString();
+        if (const auto r = isRoom ? readNumbers (reverb, what, { { "seconds", &model.seconds }, { "startMs", &model.startMs } })
+                                  : readNumbers (reverb, what, { { "seconds", &model.seconds }, { "topHz", &model.topHz }, { "bassHz", &model.bassHz } }); r.failed())
             return r;
+        if (isRoom && (model.startMs < 5.0 || model.startMs > 100.0))
+            return juce::Result::fail (what + " 'startMs' must be 5 to 100");
         model.fullDb = reverb["fullDb"];
         model.stereo = reverb["stereo"];
         if (const auto* delays = reverb["delaysMs"].getArray())
             for (const auto& ms : *delays)
                 model.delaysMs.push_back (ms);
-        if (model.isSpring && (model.delaysMs.empty() || model.delaysMs.size() > 3 || *std::min_element (model.delaysMs.begin(), model.delaysMs.end()) < 10.0
+        if (model.isSpring() && (model.delaysMs.empty() || model.delaysMs.size() > 3 || *std::min_element (model.delaysMs.begin(), model.delaysMs.end()) < 10.0
                                || *std::max_element (model.delaysMs.begin(), model.delaysMs.end()) > 40.0 * 1.05))
             return juce::Result::fail (what + " needs 'delaysMs' for one to three springs, 10 to 42 ms each");
         if (const auto r = markChannels (reverb, what, out.channels, &AmpChannel::reverb); r.failed())
@@ -230,6 +276,22 @@ juce::Result parseAmpModel (const juce::var& json, AmpModel& out)
         if (const auto r = markChannels (tremolo, what, out.channels, &AmpChannel::tremolo); r.failed())
             return r;
         out.tremolo = std::move (model);
+    }
+
+    out.specials.clear();
+    if (const auto* specials = json["specials"].getArray())
+    {
+        for (const auto& s : *specials)
+        {
+            const auto type = specialTypeFrom (s["type"].toString());
+            if (! type || s["knob"].toString().isEmpty())
+                return juce::Result::fail (out.id + ": a special effect needs a known 'type' and a 'knob'");
+            out.specials.push_back ({ *type, s["knob"].toString(), static_cast<double> (s.getProperty ("start", 0.0)) / 10.0 });
+            if (out.specials.back().start < 0.0 || out.specials.back().start > 1.0)
+                return juce::Result::fail (out.id + ": a special effect's 'start' must be 0 to 10");
+        }
+        if (out.specials.size() > maxSpecials || out.hasSpeedAndDepth())
+            return juce::Result::fail (out.id + ": the panel has room for two special effects, or one with Speed and Depth");
     }
 
     juce::StringArray channelNames;

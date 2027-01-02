@@ -22,6 +22,8 @@ Units: volts, kilohms, nanofarads (picofarads where it says so). The stages:
     pushPull     a tube power amp: its inverter (the stage that splits the signal in two), its tubes, and how much of the
                  output is fed back. "loaded" is what its supply and bias move to when it's played hard
     singleEnded  one power tube on its own
+    tanh         the plain mathematical curve, for the made-up amps. bias: how far to one side it rests, so that one half of the
+                 wave clips first
     gain, shelf  what's lost, and what capacitors do to the tone, between the stages. Shelves are undone at the end,
                  because the voice curves already have them
     volume       the knob. brightPf: a capacitor across it, whose effect fades as it's turned up, as on the real one
@@ -44,6 +46,8 @@ What came from where (checked 2026-12-24):
     JC-40        Not known. The JC-120's distortion is a FET on about 7 V (music-electronics-forum.com, topic 50919). Its
                  gain and parts are estimates
     Deluxe 85    Not known: no drawing was found. An op-amp with silicon diodes, as in other small Fenders of the time
+    Skywave      A made-up amp whose formula is known: see derive_skywave.py
+    The other made-up amps  See derive_originals.py
     GK 800RB     Only its +/-15 V op-amp supply and 36 V rms output are known, from its service manual. Gains are estimates
 """
 import json
@@ -256,6 +260,65 @@ AMPS["gk800rb"] = (
     {None: [rails(8, 13, 5), volume(taper=0.15), shelf(80000, 15000), rails(25, 13, 4), TONE]},
     rails(6, 51, 10))
 
+AMPS["skywave"] = (
+    "tanh(Drive x) / Drive, where Drive is what the knob reads and x is the signal in full scale: 1.5 is the Skywave video's amp. It comes before the EQ, as there, "
+    "so the tone knobs shape the distortion instead of feeding it. No power amp.",
+    {None: [volume(taper=0.5), gain(10 / 1.2), {"type": "tanh"}, TONE]},  # 1.2 V is full scale: see driveFullScaleVolts in Source/Drive.h
+    None)
+
+
+FULL_SCALE = gain(1 / 1.2)  # from volts to the formula's own scale
+
+AMPS["hadal"] = (
+    "tanh, with the bass pushed up 6 dB on the way in and back down after: low notes give way first, while the top stays clear. No power amp.",
+    {None: [volume(taper=0.25), shelf(560, 280), FULL_SCALE, gain(8), {"type": "tanh"}, TONE]},
+    None)
+
+AMPS["caldera"] = (
+    "tanh twice. The bass is kept out of the first, which is why it stays tight, and the second rests off centre, so it clips unevenly as a hot tube does. "
+    "The treble is softened between the two. No power amp.",
+    {None: [*low_cut(260), volume(taper=0.1), FULL_SCALE, gain(110), {"type": "tanh"}, shelf(40000, 6500), *low_cut(90), gain(6), {"type": "tanh", "bias": 0.45}, TONE]},
+    None)
+
+AMPS["vacancy"] = (
+    "tanh, resting well off centre: one half of the wave clips long before the other, for a tube's even harmonics. The tone knobs come first, so they "
+    "choose what breaks up. No power amp.",
+    {None: [TONE, volume(taper=0.25), FULL_SCALE, gain(11), {"type": "tanh", "bias": 0.6}]},
+    None)
+
+
+AMPS["substation"] = (
+    "Three in a row: tanh, tanh, and then one that's straight until it stops dead. Most of the bass is kept out of the first and some of the second, and the treble "
+    "is softened in between, so a low string stays a note. No power amp.",
+    {None: [*low_cut(520), volume(taper=0.1), FULL_SCALE, gain(160), {"type": "tanh"}, shelf(40000, 7000), *low_cut(140), gain(7), {"type": "tanh", "bias": 0.2},
+            shelf(40000, 8000), rails(3.5, 1.0, 6), TONE]},
+    None)
+
+AMPS["rollerrink"] = (
+    "tanh, a little off centre, and not much of it: for a clean sound with an edge. No power amp.",
+    {None: [volume(taper=0.25), FULL_SCALE, gain(6), {"type": "tanh", "bias": 0.15}, TONE]},
+    None)
+
+AMPS["henhouse"] = (
+    "tanh, off centre, with the bass cut ahead of it so that the twang breaks up before the low strings do. The tone knobs come first. No power amp.",
+    {None: [TONE, *low_cut(170), volume(taper=0.25), FULL_SCALE, gain(13), {"type": "tanh", "bias": 0.35}]},
+    None)
+
+AMPS["seance"] = (
+    "tanh, and the more the better: a mouth has to have harmonics to shape, as a voice does. No power amp.",
+    {None: [*low_cut(140), volume(taper=0.25), FULL_SCALE, gain(26), {"type": "tanh", "bias": 0.5}, TONE]},
+    None)
+
+AMPS["satellite"] = (
+    "A receiver that overloads all at once: straight, then flat. No power amp.",
+    {None: [*low_cut(200), volume(taper=0.25), FULL_SCALE, rails(14, 1.0, 5), TONE]},
+    None)
+
+AMPS["insertcoin"] = (
+    "Driven so hard that little is left but when the wave changes sides, which makes it a square, as the chips played. No power amp.",
+    {None: [volume(taper=0.1), FULL_SCALE, gain(50), {"type": "tanh"}, gain(5), rails(1.0, 1.0, 10), TONE]},
+    None)
+
 
 def grid_capacitance(step):
     """A tube's grid is loaded by its own gain: 1.6 pF to a plate that swings 60 times as far (30 with a bare cathode), and 7 pF.
@@ -272,7 +335,7 @@ def stages(name):
     listed = []
     for inputs, steps in chains.items():
         whole = [s for step in steps for s in (*grid_capacitance(step), step)]
-        if power["type"] == "pushPull":
+        if power and power["type"] == "pushPull":
             whole.append(shelf(90000, 25000))  # the inverter's grid, behind about 110k
         listed.append(({"channels": list(inputs)} if inputs else {}) | {"steps": whole})
     return {"note": note + " See Tools/derive_drive.py.", "power": power, "chains": listed}

@@ -215,6 +215,9 @@ void AmpEngine::prepare (const AmpModel& amp, double fs, int numChannels, const 
     highCutQ = hc != nullptr ? hc->q : 1.0;
     prepareCuts (s);
 
+    special.reset();
+    if (! amp.specials.empty())
+        special.emplace().prepare (amp.specials, fs, s.specials, s.sensitivityDb);
     reverb.reset();
     if (amp.reverb)
         reverb.emplace().prepare (*amp.reverb, fs, outputCount, reverbOn (s));
@@ -259,6 +262,8 @@ void AmpEngine::restart (const AmpSettings& s)
     cabinets.restart (cabinetCurve (s));
     volume = volumeA = s.volume;
     prepareCuts (s);
+    if (special)
+        special->jumpTo (s.specials, s.sensitivityDb);
     if (reverb)
         reverb->jumpTo (reverbOn (s));
     if (tremolo)
@@ -315,6 +320,27 @@ void AmpEngine::processDriven (float* const* channels, int numChannels, int numS
 
 void AmpEngine::process (float* const* channels, int numChannels, int numSamples, const AmpSettings& s) noexcept
 {
+    if (! special)
+    {
+        processBlock (channels, numChannels, numSamples, s, nullptr);
+        return;
+    }
+    // The special effects judge the playing by what comes in, so that's kept, a little at a time.
+    std::array<float, SpecialStage::maxBlock> playing;
+    for (int start = 0; start < numSamples; start += SpecialStage::maxBlock)
+    {
+        const int n = juce::jmin (SpecialStage::maxBlock, numSamples - start), heard = juce::jmin (numChannels, channelCount, 2);
+        std::array<float*, 2> part {};
+        for (int ch = 0; ch < juce::jmin (numChannels, 2); ++ch)
+            part[(size_t) ch] = channels[ch] + start;
+        for (int i = 0; i < n; ++i)
+            playing[(size_t) i] = heard > 1 ? 0.5f * (part[0][i] + part[1][i]) : part[0][i];
+        processBlock (part.data(), juce::jmin (numChannels, 2), n, s, playing.data());
+    }
+}
+
+void AmpEngine::processBlock (float* const* channels, int numChannels, int numSamples, const AmpSettings& s, const float* playing) noexcept
+{
     const int numOutputs = juce::jmin (numChannels, outputCount, 2);
     numChannels = juce::jmin (numChannels, channelCount, 2);
 
@@ -366,6 +392,11 @@ void AmpEngine::process (float* const* channels, int numChannels, int numSamples
 
     for (int ch = numChannels; ch < numOutputs; ++ch)
         std::copy_n (channels[0], numSamples, channels[ch]);
+    if (special)
+    {
+        special->setTarget (s.specials, s.sensitivityDb);
+        special->process (playing, channels, numOutputs, numSamples);
+    }
     if (reverb)
     {
         reverb->setTarget (reverbOn (s));

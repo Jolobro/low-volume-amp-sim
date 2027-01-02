@@ -164,6 +164,37 @@ constexpr double gkLowMidHz = 250.0, gkHighMidHz = 1000.0, gkMidQ = 0.7, gkMidBo
 constexpr double gkHiBoostZeroHz = 1723.0, gkHiBoostPoleHz = 5450.0;
 constexpr double gkContourHz = 500.0, gkContourDb = -13.0, gkContourQ = 0.405, gkContourGainDb = 3.0;
 
+// The made-up amps: three bells each, in panel order, that are in their voices. The Skywave Receiver's are the Skywave pedal's
+// web page's (Tools/derive_skywave.py), and the others were chosen (Tools/derive_originals.py).
+struct KnobBell { double hz, q, noonDb; };
+using KnobBells = std::array<KnobBell, 3>;
+constexpr KnobBells skywaveBells { { { 2300.0, 0.8, 4.5 }, { 430.0, 0.8, -3.0 }, { 125.0, 0.9, 2.5 } } };
+constexpr KnobBells hadalBells { { { 2600.0, 0.7, 2.0 }, { 520.0, 0.7, -4.0 }, { 110.0, 0.8, 4.0 } } };
+constexpr KnobBells calderaBells { { { 3000.0, 0.9, 4.0 }, { 750.0, 0.7, 3.5 }, { 105.0, 1.0, 3.5 } } };
+constexpr KnobBells vacancyBells { { { 3600.0, 0.8, 4.5 }, { 600.0, 0.7, -5.0 }, { 140.0, 0.8, 2.5 } } };
+constexpr KnobBells substationBells { { { 3400.0, 0.8, 4.5 }, { 620.0, 0.7, -5.5 }, { 95.0, 1.0, 4.0 } } };
+constexpr KnobBells rollerrinkBells { { { 4200.0, 0.7, 4.0 }, { 850.0, 0.8, -2.5 }, { 125.0, 0.9, 2.0 } } };
+constexpr KnobBells henhouseBells { { { 2900.0, 0.8, 5.0 }, { 520.0, 0.7, -3.0 }, { 120.0, 0.9, 1.0 } } };
+constexpr KnobBells seanceBells { { { 2700.0, 0.8, 1.5 }, { 700.0, 0.7, 2.5 }, { 130.0, 0.9, 3.0 } } };
+constexpr KnobBells satelliteBells { { { 2600.0, 0.8, 3.5 }, { 900.0, 0.7, 2.0 }, { 110.0, 0.9, 1.0 } } };
+constexpr KnobBells insertcoinBells { { { 3200.0, 0.8, 2.5 }, { 800.0, 0.7, 3.0 }, { 110.0, 0.9, 2.5 } } };
+constexpr double bellKnobDb = 9.0; // what a knob adds to its bell from noon to 10
+
+const KnobBells* knobBellsOf (ToneCircuitType type) noexcept
+{
+    return type == ToneCircuitType::skywave ? &skywaveBells
+         : type == ToneCircuitType::hadal   ? &hadalBells
+         : type == ToneCircuitType::caldera ? &calderaBells
+         : type == ToneCircuitType::vacancy ? &vacancyBells
+         : type == ToneCircuitType::substation ? &substationBells
+         : type == ToneCircuitType::rollerrink ? &rollerrinkBells
+         : type == ToneCircuitType::henhouse ? &henhouseBells
+         : type == ToneCircuitType::seance ? &seanceBells
+         : type == ToneCircuitType::satellite ? &satelliteBells
+         : type == ToneCircuitType::insertcoin ? &insertcoinBells
+         : nullptr;
+}
+
 double radians (double hz) noexcept { return juce::MathConstants<double>::twoPi * hz; }
 
 AnalogSection peak (double hz, double gainDb, double q, double levelDb = 0.0) noexcept
@@ -633,6 +664,18 @@ ToneCircuit solveKrueger (const ToneKnobs& knobs) noexcept
     out.active = { shelves, peak (gkHighMidHz, mid (1), gkMidQ), peak (gkLowMidHz, mid (2), gkMidQ) };
     return out;
 }
+
+ToneCircuit solveKnobBells (const KnobBells& bells, const ToneKnobs& knobs) noexcept
+{
+    ToneCircuit out {};
+    out.isActive = true;
+    for (size_t i = 0; i < bells.size(); ++i)
+    {
+        const auto& bell = bells[i];
+        out.active[i] = peak (bell.hz, bell.noonDb + bellKnobDb * (2.0 * juce::jlimit (0.0, 1.0, knobs[i]) - 1.0), bell.q);
+    }
+    return out;
+}
 } // namespace
 
 std::array<const char*, numToneKnobs> toneKnobNames (ToneCircuitType type) noexcept
@@ -659,6 +702,26 @@ std::array<const char*, numToneKnobs> toneKnobNames (ToneCircuitType type) noexc
         return { "Volume", nullptr, nullptr, nullptr };
     if (type == ToneCircuitType::krueger)
         return { "Treble", "Hi-Mid", "Lo-Mid", "Bass" };
+    if (type == ToneCircuitType::skywave)
+        return { "Bite", "Mud", "Warmth", nullptr };
+    if (type == ToneCircuitType::hadal)
+        return { "Glint", "Pressure", "Abyss", nullptr };
+    if (type == ToneCircuitType::caldera)
+        return { "Flare", "Core", "Magma", nullptr };
+    if (type == ToneCircuitType::vacancy)
+        return { "Neon", "Dust", "Highway", nullptr };
+    if (type == ToneCircuitType::substation)
+        return { "Arc", "Load", "Ground", nullptr };
+    if (type == ToneCircuitType::rollerrink)
+        return { "Glitter", "Groove", "Bump", nullptr };
+    if (type == ToneCircuitType::henhouse)
+        return { "Cluck", "Yolk", "Straw", nullptr };
+    if (type == ToneCircuitType::seance)
+        return { "Candle", "Medium", "Grave", nullptr };
+    if (type == ToneCircuitType::satellite)
+        return { "Beacon", "Drift", "Gravity", nullptr };
+    if (type == ToneCircuitType::insertcoin)
+        return { "Pixel", "Combo", "Boss", nullptr };
     return { "Treble", "Bass", "Cut", nullptr };
 }
 
@@ -702,6 +765,9 @@ ToneCircuit solveToneCircuit (ToneCircuitType type, const ToneKnobs& k) noexcept
 {
     if (type == ToneCircuitType::krueger)
         return solveKrueger (k);
+
+    if (const auto* bells = knobBellsOf (type))
+        return solveKnobBells (*bells, k);
 
     if (type == ToneCircuitType::hiwatt)
         return solveHiwatt (k);

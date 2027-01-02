@@ -126,9 +126,11 @@ LowVolumeAmpSimEditor::AmpPanel::AmpPanel (const lvas::AmpModel& a, const LowVol
     }
     if (amp.tremolo)
         effectControls = { &addSmallKnob ("Tremolo Speed", P::vibratoSpeed, row.speed), &addSmallKnob ("Tremolo " + amp.tremolo->knob, P::vibratoDepth, row.depth) };
+    for (size_t i = 0; i < amp.specials.size(); ++i)
+        addSmallKnob (amp.specials[i].knob, P::special1 + i, i == 0 ? row.speed : row.depth);
     if (amp.reverb)
     {
-        reverbControls = { &addSmallKnob ("Reverb", P::reverb, row.reverb) };
+        reverbControls = { &addSmallKnob (amp.reverb->knob, P::reverb, row.reverb) };
         reverbWidth = &addSmallMenu ("Reverb Width", P::reverbWidthNames(), P::reverbWidth, row.reverb, row.reverbMenu);
     }
 
@@ -290,21 +292,29 @@ LowVolumeAmpSimEditor::~LowVolumeAmpSimEditor()
         p->setLookAndFeel (nullptr);
 }
 
-// By maker, the first word of the name, with a line between makers. The amps themselves
+// By maker, the first word of the name, with a line between makers. Then those with a group of their own, such as the
+// made-up amps, under its heading. The amps themselves
 // stay in their saved order (see AmpModel::order).
 void LowVolumeAmpSimEditor::fillAmpMenu()
 {
     const auto& amps = ampProcessor.getAmps();
     std::vector<size_t> sorted (amps.size());
     std::iota (sorted.begin(), sorted.end(), (size_t) 0);
-    std::sort (sorted.begin(), sorted.end(), [&] (size_t a, size_t b) { return amps[a].name.compareNatural (amps[b].name) < 0; });
+    std::sort (sorted.begin(), sorted.end(), [&] (size_t a, size_t b)
+    {
+        const int groups = amps[a].group.compareNatural (amps[b].group); // none comes first
+        return groups != 0 ? groups < 0 : amps[a].name.compareNatural (amps[b].name) < 0;
+    });
 
-    juce::String lastMaker;
+    juce::String lastMaker, lastGroup;
     for (const auto i : sorted)
     {
-        const auto maker = amps[i].name.upToFirstOccurrenceOf (" ", false, false);
+        const auto& group = amps[i].group;
+        const auto maker = group.isNotEmpty() ? group : amps[i].name.upToFirstOccurrenceOf (" ", false, false);
         if (lastMaker.isNotEmpty() && maker != lastMaker)
             ampBox.addSeparator();
+        if (group != std::exchange (lastGroup, group))
+            ampBox.addSectionHeading (group);
         ampBox.addItem (amps[i].name, (int) i + 1);
         lastMaker = maker;
     }

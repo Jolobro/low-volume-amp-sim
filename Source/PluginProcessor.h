@@ -82,6 +82,7 @@ public:
         drive,
         chorusMode, // its Speed and Depth are the vibrato's, and so are the tremolos'
         reverb, reverbWidth,
+        special1, special2, // the made-up amps' own effects
         numSlots
     };
     static const char* slotId (size_t slot) noexcept; // parameter ID

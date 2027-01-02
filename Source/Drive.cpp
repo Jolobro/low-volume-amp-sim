@@ -45,9 +45,16 @@ juce::Result parseDrive (const juce::var& json, const juce::StringArray& channel
     if (listed == nullptr || listed->isEmpty())
         return juce::Result::fail ("drive has no 'chains'");
 
-    auto power = std::make_shared<StageCurves>();
-    if (const auto r = solveStage (json["power"], *power); r.failed())
-        return juce::Result::fail ("drive: " + r.getErrorMessage());
+    // "power": null says that there's no power amp to distort, so that one can't be left out by mistake.
+    std::shared_ptr<StageCurves> power;
+    if (! json.hasProperty ("power"))
+        return juce::Result::fail ("drive has no 'power'");
+    if (! json["power"].isVoid())
+    {
+        power = std::make_shared<StageCurves>();
+        if (const auto r = solveStage (json["power"], *power); r.failed())
+            return juce::Result::fail ("drive: " + r.getErrorMessage());
+    }
 
     out.chainOf.assign ((size_t) channelNames.size(), (size_t) 0);
     std::vector<bool> covered ((size_t) channelNames.size(), false);
@@ -112,10 +119,13 @@ juce::Result parseDrive (const juce::var& json, const juce::StringArray& channel
         if (tones != 1 || volumes < 1)
             return juce::Result::fail ("a drive chain needs one 'tone' and a 'volume' from 0");
 
-        DriveStep last;
-        last.type = DriveStep::bend;
-        last.curves = power;
-        chain.steps.push_back (std::move (last));
+        if (power != nullptr)
+        {
+            DriveStep last;
+            last.type = DriveStep::bend;
+            last.curves = power;
+            chain.steps.push_back (std::move (last));
+        }
 
         if (const auto* levels = c["levelDb"].getArray())
         {
@@ -345,6 +355,20 @@ void DriveStage::setKnob (bool jump) noexcept
 
 void DriveStage::run (std::vector<Step>& steps, Oversampler& oversampler, float* const* audio, int numSamples, bool last) noexcept
 {
+    if (steps.empty()) // nothing distorts after the tone controls, so there's only the level to set
+    {
+        jassert (last);
+        const double change = (outputTarget - outputLevel) / numSamples;
+        for (int ch = 0; ch < channelCount; ++ch)
+        {
+            double level = outputLevel;
+            for (int i = 0; i < numSamples; ++i)
+                audio[ch][i] = (float) (audio[ch][i] * (level += change));
+        }
+        outputLevel = outputTarget;
+        return;
+    }
+
     for (int ch = 0; ch < channelCount; ++ch)
     {
         auto* wide = block.getWritePointer (ch);

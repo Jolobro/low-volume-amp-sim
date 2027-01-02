@@ -50,15 +50,19 @@ constexpr std::array<SlotInfo, LowVolumeAmpSimProcessor::numSlots> slots { {
     { "chorusMode", 20, "Vib/Chorus" },
     { "reverb", 21, "Reverb" },
     { "reverbWidth", 21, "Reverb Width" },
+    { "special1", 22, "Effect 1" },
+    { "special2", 22, "Effect 2" },
 } };
 
 // Which knob a tone control is, so that Knob 3 is Bass on every amp.
 size_t slotForTone (const juce::String& name)
 {
     using P = LowVolumeAmpSimProcessor;
-    return name == "Treble" ? P::knob1
-         : name == "Mid" || name == "Middle" || name == "Hi-Mid" || name == "FAC" ? P::knob2
-         : name == "Bass" ? P::knob3
+    static const juce::StringArray treble { "Treble", "Bite", "Glint", "Flare", "Neon", "Arc", "Glitter", "Cluck", "Candle", "Beacon", "Pixel" }, mid { "Mid", "Middle", "Hi-Mid", "FAC", "Mud", "Pressure", "Core", "Dust", "Load", "Groove", "Yolk", "Medium", "Drift", "Combo" },
+                                   bass { "Bass", "Warmth", "Abyss", "Magma", "Highway", "Ground", "Bump", "Straw", "Grave", "Gravity", "Boss" };
+    return treble.contains (name) ? P::knob1
+         : mid.contains (name)    ? P::knob2
+         : bass.contains (name)   ? P::knob3
          : P::knob4; // Presence, Cut, Lo-Mid, HF Drive, the Gretsch's Volume
 }
 } // namespace
@@ -186,7 +190,7 @@ std::vector<LowVolumeAmpSimProcessor::AmpControls> LowVolumeAmpSimProcessor::cre
         use (lowCutSlope, lc != nullptr ? (float) slopeIndex (lc->slopeDbPerOct) : 0.0f);
         use (highCutFreq, hc != nullptr ? (float) hc->freqHz : 12000.0f);
         use (highCutSlope, hc != nullptr ? (float) slopeIndex (hc->slopeDbPerOct) : 0.0f);
-        use (drive, 0.0f);     // clean, as it was before there was a Drive
+        use (drive, (float) (10.0 * amp.startDrive)); // nearly always 0: clean, as it was before there was a Drive
         use (artifacts, 0.0f); // off: the stage leaves the audio untouched
         use (volume, 0.0f);
 
@@ -206,7 +210,7 @@ std::vector<LowVolumeAmpSimProcessor::AmpControls> LowVolumeAmpSimProcessor::cre
         if (amp.chorus)
         {
             // Speed and Depth start where Manual sounds as Fixed does.
-            use (chorusMode, c.defaults[chorusMode]);
+            use (chorusMode, (float) (amp.startChorus ? lvas::ChorusMode::fixed : lvas::ChorusMode::off));
             use (vibratoSpeed, (float) amp.chorus->fixedHz, "chorusSpeed");
             use (vibratoDepth, 10.0f, "chorusDepth");
             c.names[vibratoSpeed] = "Vib/Chorus Speed";
@@ -215,14 +219,21 @@ std::vector<LowVolumeAmpSimProcessor::AmpControls> LowVolumeAmpSimProcessor::cre
         if (amp.tremolo)
         {
             use (vibratoSpeed, (float) amp.tremolo->speedHz, "tremoloSpeed");
-            use (vibratoDepth, 0.0f, "tremoloDepth"); // off
+            use (vibratoDepth, (float) (10.0 * amp.startTremolo), "tremoloDepth"); // nearly always 0: off
             c.names[vibratoSpeed] = "Tremolo Speed";
             c.names[vibratoDepth] = "Tremolo " + amp.tremolo->knob;
         }
         if (amp.reverb)
         {
-            use (reverb, 0.0f); // likewise
+            use (reverb, (float) (10.0 * amp.startReverb)); // likewise
             use (reverbWidth, amp.reverb->stereo ? 1.0f : 0.0f);
+            c.names[reverb] = amp.reverb->knob;
+            c.names[reverbWidth] = amp.reverb->knob + " Width";
+        }
+        for (size_t i = 0; i < amp.specials.size(); ++i)
+        {
+            use (special1 + i, (float) (10.0 * amp.specials[i].start));
+            c.names[special1 + i] = "Effect " + juce::String (i + 1) + ": " + amp.specials[i].knob;
         }
         if (amp.cabinet.hasChoice)
             use (cabinet, amp.cabinet.builtClosed ? 1.0f : 0.0f);
@@ -269,7 +280,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
 
     // Version hints mark when a parameter was added (1 cuts, 2 AC30 tone, 3 amp choice,
     // 4 Artifacts, 5 Master, 6 channels and vibrato, 7 speakers, 17 one set of controls for
-    // every amp, replacing the other amps' own, 18 cabinets, 19 Drive, 20 chorus, 21 reverb), so hosts keep earlier ones in order.
+    // every amp, replacing the other amps' own, 18 cabinets, 19 Drive, 20 chorus, 21 reverb, 22 the made-up amps' effects), so hosts keep earlier ones in order.
     layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ampParamId, 3 }, "Amp", ampNames, 0,
                                                               juce::AudioParameterChoiceAttributes().withMeta (true))); // it moves the others
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { sensitivityId, 4 }, "Sensitivity",
@@ -321,6 +332,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LowVolumeAmpSimProcessor::cr
     addChoice (chorusMode, chorusModeNames());
     addFloat (reverb, knobRange, knobAttrs);
     addChoice (reverbWidth, reverbWidthNames());
+    for (auto slot : { special1, special2 })
+        addFloat (slot, knobRange, knobAttrs);
     return layout;
 }
 
@@ -431,6 +444,8 @@ lvas::AmpSettings LowVolumeAmpSimProcessor::readSettings (size_t ampIndex) const
         s.reverb = { value (reverb) / 10.0, on (reverbWidth) };
     if (amp.tremolo)
         s.tremolo = { value (vibratoSpeed), value (vibratoDepth) / 10.0 };
+    for (size_t i = 0; i < amp.specials.size(); ++i)
+        s.specials[i] = value (special1 + i) / 10.0;
     for (size_t k = 0; k < lvas::toneKnobCount (amp.toneCircuit); ++k)
         s.tone[k] = value (own.toneSlots[k]) / 10.0;
     s.bright = on (switch1);

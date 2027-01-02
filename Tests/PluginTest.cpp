@@ -1,8 +1,11 @@
 // Checks the plugin's parameters: one shared set that follows the selected amp, while
 // every amp keeps its own settings. Prints them, then runs the checks.
 //
+// PluginTest play AMP IN.wav OUT.wav plays a file through a fresh plugin with that amp chosen and nothing else touched.
+//
 // PluginTest images DIR [AMP ...] [CONTROL=VALUE ...] draws the window for each amp instead, with the grille and with the EQ curve, as in Design/.
 #include "../Source/PluginProcessor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
 #include <thread>
 #if JUCE_WINDOWS
@@ -110,9 +113,45 @@ static int drawImages (const juce::File& folder, juce::StringArray amps)
     return 0;
 }
 
+static int playFile (const juce::String& amp, const juce::File& in, const juce::File& out)
+{
+    juce::WavAudioFormat wav;
+    const std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (in.createInputStream().release(), true));
+    if (reader == nullptr)
+        return 1;
+    const int channels = (int) reader->numChannels, length = (int) reader->lengthInSamples;
+    juce::AudioBuffer<float> audio (channels, length);
+    reader->read (&audio, 0, length, 0, true, true);
+
+    P p;
+    p.setPlayConfigDetails (channels, channels, reader->sampleRate, 512);
+    p.prepareToPlay (reader->sampleRate, 512);
+    set (p, "amp", (float) ampIndex (p, amp));
+    runMessages();
+    p.prepareToPlay (reader->sampleRate, 512);
+    juce::MidiBuffer midi;
+    double longest = 0;
+    for (int start = 0; start < length; start += 512)
+    {
+        juce::AudioBuffer<float> block (audio.getArrayOfWritePointers(), channels, start, juce::jmin (512, length - start));
+        const auto begin = juce::Time::getMillisecondCounterHiRes();
+        p.processBlock (block, midi);
+        longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - begin);
+    }
+    std::cout << p.getAmps()[(size_t) p.getSelectedAmp()].name << ": the slowest 512 samples took " << longest << " ms\n";
+
+    out.deleteFile();
+    std::unique_ptr<juce::OutputStream> stream (out.createOutputStream().release());
+    const auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (reader->sampleRate).withNumChannels (channels).withBitsPerSample (32)
+                                                         .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+    return writer != nullptr && writer->writeFromAudioSampleBuffer (audio, 0, length) ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     const juce::ScopedJuceInitialiser_GUI gui;
+    if (argc == 5 && juce::String (argv[1]) == "play")
+        return playFile (argv[2], juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]), juce::File::getCurrentWorkingDirectory().getChildFile (argv[4]));
     if (argc > 2 && juce::String (argv[1]) == "images")
         return drawImages (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]), juce::StringArray (argv + 3, argc - 3));
 
@@ -133,12 +172,41 @@ int main (int argc, char** argv)
         // Fresh, every amp is exactly as recorded.
         const auto now = p.readSettings (i), recorded = lvas::defaultSettings (p.getAmps()[i]);
         bool same = now.speaker == 0 && now.channel == 0 && near (now.lowCutHz, recorded.lowCutHz) && near (now.highCutHz, recorded.highCutHz)
-                    && now.lowCutSlope == recorded.lowCutSlope && now.highCutSlope == recorded.highCutSlope && juce::exactlyEqual (now.volume, 1.0) && juce::exactlyEqual (now.drive, 0.0);
+                    && now.lowCutSlope == recorded.lowCutSlope && now.highCutSlope == recorded.highCutSlope && juce::exactlyEqual (now.volume, 1.0) && near (now.drive, p.getAmps()[i].startDrive);
         for (size_t k = 0; k < lvas::numToneKnobs; ++k)
             if (k < lvas::toneKnobCount (p.getAmps()[i].toneCircuit))
                 same = same && near (now.tone[k], recorded.tone[k]);
         check (same, p.getAmps()[i].name + " starts as recorded");
     }
+
+    // Only the made-up amps start with some Drive and effects: the Skywave Receiver as in the pedal's video, and the others as
+    // in Tools/derive_originals.py. Every real amp is clean and dry.
+    const auto skywave = ampIndex (p, "skywave"), hadal = ampIndex (p, "hadal"), caldera = ampIndex (p, "caldera"), vacancy = ampIndex (p, "vacancy"),
+                 substation = ampIndex (p, "substation"), rink = ampIndex (p, "rollerrink"), hens = ampIndex (p, "henhouse"), seance = ampIndex (p, "seance"),
+                 satellite = ampIndex (p, "satellite"), arcade = ampIndex (p, "insertcoin");
+    const std::vector<size_t> madeUp { skywave, hadal, caldera, vacancy, substation, rink, hens, seance, satellite, arcade };
+    auto isMadeUp = [&] (size_t i) { return std::find (madeUp.begin(), madeUp.end(), i) != madeUp.end(); };
+    bool clean = true;
+    for (size_t i = 0; i < p.getAmps().size(); ++i)
+        if (! isMadeUp (i))
+            clean = clean && juce::exactlyEqual (p.readSettings (i).drive, 0.0) && juce::exactlyEqual (p.readSettings (i).reverb.level, 0.0)
+                    && juce::exactlyEqual (p.readSettings (i).tremolo.depth, 0.0) && p.readSettings (i).chorus.mode == lvas::ChorusMode::off && p.getAmps()[i].specials.empty();
+    check (clean, "every real amp starts clean and dry");
+    auto startsAt = [&] (size_t i, double drive, double reverb, double tremolo, lvas::ChorusMode chorus, lvas::SpecialKnobs specials = {})
+    {
+        const auto s = p.readSettings (i);
+        check (near (s.drive, drive) && near (s.reverb.level, reverb) && near (s.tremolo.depth, tremolo) && s.chorus.mode == chorus && near (s.specials[0], specials[0]) && near (s.specials[1], specials[1]), p.getAmps()[i].name + " starts with its own Drive and effects");
+    };
+    startsAt (skywave, 0.15, 0.15, 0.0, lvas::ChorusMode::off);
+    startsAt (hadal, 0.05, 0.35, 0.0, lvas::ChorusMode::fixed);
+    startsAt (caldera, 0.6, 0.0, 0.0, lvas::ChorusMode::off);
+    startsAt (vacancy, 0.25, 0.35, 0.4, lvas::ChorusMode::off);
+    startsAt (substation, 0.7, 0.0, 0.0, lvas::ChorusMode::off, { 0.5, 0.0 });
+    startsAt (rink, 0.05, 0.0, 0.0, lvas::ChorusMode::off, { 0.25, 0.5 });
+    startsAt (hens, 0.15, 0.35, 0.0, lvas::ChorusMode::off, { 0.4, 0.0 });
+    startsAt (seance, 0.3, 0.4, 0.0, lvas::ChorusMode::off, { 0.2, 0.65 });
+    startsAt (satellite, 0.25, 0.3, 0.0, lvas::ChorusMode::off, { 0.4, 0.3 });
+    startsAt (arcade, 0.5, 0.0, 0.0, lvas::ChorusMode::off, { 0.3, 0.6 });
 
     std::cout << "Amps keep their own settings\n";
     choose (twin);
@@ -156,7 +224,23 @@ int main (int argc, char** argv)
     set (p, "speaker", (float) choice);
     check (p.readSettings (twin).speaker == 4, "a speaker choice reaches the amp's own list");
     check (p.getState().getParameter ("speaker")->getCurrentValueAsText() == p.getAmps()[twin].speakers[4].name, "and has the right name");
-    check (p.getState().getParameter ("speaker")->getAllValueStrings().size() == (int) p.getAmps()[twin].speakers.size(), "no speaker is listed twice");
+    {
+        auto names = p.getState().getParameter ("speaker")->getAllValueStrings();
+        const int listed = names.size();
+        names.removeDuplicates (false);
+        const int real = (int) p.getAmps()[twin].speakers.size();
+        bool last = names.size() == listed && listed == real + (int) madeUp.size(), others = true;
+        for (size_t m = 0; m < madeUp.size() && last; ++m)
+        {
+            const auto own = p.getAmps()[madeUp[m]].speakers[0].name;
+            last = names[real + (int) m] == own;
+            for (size_t i = 0; i < p.getAmps().size(); ++i)
+                for (const auto& s : p.getAmps()[i].speakers)
+                    others = others && (i == madeUp[m] || s.name != own);
+        }
+        check (last, "no speaker is listed twice, and the made-up amps' own come last");
+        check (others, "which no other amp has");
+    }
 
     std::cout << "Cabinets\n";
     const auto jcm = ampIndex (p, "jcm900"), tgp = ampIndex (p, "tgp3"), gretsch = ampIndex (p, "gretsch6150");
@@ -328,11 +412,11 @@ int main (int argc, char** argv)
         for (size_t i = 0; i < p.getAmps().size(); ++i)
         {
             const auto s = p.readSettings (i);
-            off = off && s.reverb.level <= 0.0 && s.tremolo.depth <= 0.0;
-            widths = widths && s.reverb.stereo == (i == jc);
+            off = off && near (s.reverb.level, p.getAmps()[i].startReverb) && near (s.tremolo.depth, p.getAmps()[i].startTremolo);
+            widths = widths && s.reverb.stereo == (i == jc || i == skywave || i == hadal || i == seance || i == satellite);
         }
-        check (off, "every amp starts without");
-        check (widths, "the springs start in mono, as they are, and the JC-40's in stereo");
+        check (off, "every amp starts without, but the made-up ones with their own");
+        check (widths, "the springs start in mono, as they are, and the halls and the Skywave Receiver's room in stereo");
         check (near (p.getTailLengthSeconds(), 0.1), "so there's no tail to wait for");
 
         choose (deluxe);
@@ -377,6 +461,22 @@ int main (int argc, char** argv)
         check (play (twin, 0.0f) <= 0.0 && play (twin, 1.0f) > 0.001, "Mono is the same on both sides and Stereo isn't");
     }
 
+    std::cout << "The made-up amps' own effects\n";
+    {
+        choose (rink);
+        check (nameOf (p, P::special1) == "Effect 1: Quack" && nameOf (p, P::special2) == "Effect 2: Squeeze" && near (get (p, "special2"), 5.0), "have their names and settings");
+        set (p, "special1", 8.0f);
+        choose (hens);
+        check (nameOf (p, P::special1) == "Effect 1: Squeeze" && nameOf (p, P::special2) == "Effect 2 (not used)" && nameOf (p, P::reverb) == "Slapback" && near (get (p, "special1"), 4.0), "each amp has its own");
+        choose (twin);
+        check (nameOf (p, P::special1) == "Effect 1 (not used)", "a real one has none");
+        juce::MemoryBlock block;
+        p.getStateInformation (block);
+        P r;
+        r.setStateInformation (block.getData(), (int) block.getSize());
+        check (near (r.readSettings (rink).specials[0], 0.8) && near (r.readSettings (rink).specials[1], 0.5) && near (r.readSettings (hens).specials[0], 0.4), "and they're saved");
+    }
+
     std::cout << "Automation\n";
     onAudioThread (p, [&] { set (p, "treble", 3.0f); set (p, "amp", (float) jc); });
     check (near (p.readSettings (jc).tone[0], 0.3) && near (p.readSettings (twin).tone[0], 0.8), "knob then amp in one block: the new amp's");
@@ -402,13 +502,13 @@ int main (int argc, char** argv)
     q.setStateInformation (oldData.getData(), (int) oldData.getSize());
     const auto t = q.readSettings (twin);
     check (near (t.tone[0], 0.6) && near (t.tone[1], 0.1) && t.bright && t.speaker == 2, "an older project: the selected amp");
-    bool clean = true;
+    clean = true;
     for (size_t i = 0; i < q.getAmps().size(); ++i)
-        clean = clean && juce::exactlyEqual (q.readSettings (i).drive, 0.0);
+        clean = clean && near (q.readSettings (i).drive, q.getAmps()[i].startDrive); // an amp it never knew is as if just chosen
     check (clean, "and every amp clean, since it knows no Drive");
     bool plain = q.readSettings (jc).chorus.mode == lvas::ChorusMode::off;
     for (size_t i = 0; i < q.getAmps().size(); ++i)
-        plain = plain && q.readSettings (i).reverb.level <= 0.0 && q.readSettings (i).tremolo.depth <= 0.0;
+        plain = plain && near (q.readSettings (i).reverb.level, q.getAmps()[i].startReverb) && near (q.readSettings (i).tremolo.depth, q.getAmps()[i].startTremolo);
     check (plain, "and no chorus, reverb or tremolo");
     check (near (t.playingDb, lvas::typicalPlayingDb), "and the typical playing level");
     check (near (get (q, "treble"), 6.0) && near (get (q, "mid"), 1.0) && near (get (q, "sensitivity"), 3.0) && q.isShowingEq(), "and its controls");
@@ -470,12 +570,19 @@ int main (int argc, char** argv)
         {
             bool picks = true, follows = true, grouped = true;
             juce::StringArray makers;
+            size_t lastReal = 0, firstMadeUp = 1000, listed = 0;
             for (int i = 0; i < menu->getNumItems(); ++i)
             {
                 menu->setSelectedItemIndex (i, juce::sendNotificationSync);
                 runMessages();
                 picks = picks && p.getAmps()[(size_t) p.getSelectedAmp()].name == menu->getItemText (i);
-                const auto maker = menu->getItemText (i).upToFirstOccurrenceOf (" ", false, false);
+                const auto& group = p.getAmps()[(size_t) p.getSelectedAmp()].group;
+                if (group.isEmpty())
+                    lastReal = (size_t) i;
+                else
+                    firstMadeUp = std::min (firstMadeUp, (size_t) i);
+                ++listed;
+                const auto maker = group.isNotEmpty() ? group : menu->getItemText (i).upToFirstOccurrenceOf (" ", false, false);
                 grouped = grouped && (! makers.contains (maker) || makers[makers.size() - 1] == maker);
                 makers.addIfNotAlreadyThere (maker);
             }
@@ -487,6 +594,17 @@ int main (int argc, char** argv)
             check (picks, "each item selects the amp it names");
             check (follows, "it shows the amp the host selects");
             check (grouped, "and each maker's amps are together");
+            bool all = lastReal < firstMadeUp && listed == p.getAmps().size();
+            for (size_t i = 0; i < p.getAmps().size(); ++i)
+                all = all && p.getAmps()[i].group == (isMadeUp (i) ? "Originals" : "");
+            int headings = 0;
+            for (juce::PopupMenu::MenuItemIterator it (*menu->getRootMenu()); it.next();)
+                if (it.getItem().isSectionHeader)
+                {
+                    ++headings;
+                    all = all && it.getItem().text == "Originals";
+                }
+            check (all && headings == 1, "with the made-up ones last, under one heading: Originals");
             choose (gk);
         }
     }

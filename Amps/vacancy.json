@@ -1,0 +1,1250 @@
+{
+  "id": "vacancy",
+  "name": "Vacancy Motel",
+  "group": "Originals",
+  "order": 24,
+  "look": "vacancyPanel",
+  "cones": 1,
+  "tone": {
+    "circuit": "vacancy",
+    "reference": {
+      "neon": 5.0,
+      "dust": 5.0,
+      "highway": 5.0
+    },
+    "note": "Each knob is one of the voice's bells."
+  },
+  "startsAt": {
+    "drive": 2.5,
+    "reverb": 3.5,
+    "tremolo": 4.0,
+    "note": "Where these are when the amp is first chosen, 0-10. The real amps all start at 0."
+  },
+  "artifacts": {
+    "sagDb": 4.5,
+    "bloomDb": 2.0,
+    "lowGiveDb": 3.0,
+    "softenDb": 5.5,
+    "note": "dB with the knob at 10. Chosen: a small, tired tube amp."
+  },
+  "drive": {
+    "note": "tanh, resting well off centre: one half of the wave clips long before the other, for a tube's even harmonics. The tone knobs come first, so they choose what breaks up. No power amp. See Tools/derive_drive.py.",
+    "power": null,
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "tone"
+          },
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 0,
+            "taper": 0.25
+          },
+          {
+            "type": "gain",
+            "amount": 0.83333
+          },
+          {
+            "type": "gain",
+            "amount": 11
+          },
+          {
+            "type": "tanh",
+            "bias": 0.6
+          }
+        ],
+        "levelDb": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.2,
+            0.4
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.3,
+            0.6,
+            1.2,
+            2.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.4,
+            0.9,
+            1.7,
+            2.7,
+            3.9,
+            5.3
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.3,
+            0.6,
+            1.0,
+            2.0,
+            3.3,
+            4.8,
+            6.4,
+            8.1,
+            9.9
+          ]
+        ]
+      }
+    ]
+  },
+  "tremolo": {
+    "source": "Chosen: a neon tube with a bad starter.",
+    "knob": "Flicker",
+    "speedHz": 3.6,
+    "hardness": 2.5,
+    "onMs": 45,
+    "offMs": 6,
+    "curve": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.1083
+      ],
+      [
+        0.0,
+        0.2998
+      ],
+      [
+        0.0,
+        0.5734
+      ],
+      [
+        0.0,
+        0.951
+      ],
+      [
+        0.0,
+        1.4677
+      ],
+      [
+        0.0,
+        2.1752
+      ],
+      [
+        0.0,
+        3.1481
+      ],
+      [
+        0.0,
+        4.4941
+      ],
+      [
+        0.0,
+        6.3691
+      ],
+      [
+        0.0,
+        9.0
+      ]
+    ]
+  },
+  "reverb": {
+    "source": "Chosen: three springs of unlike lengths, as long as the Deluxe Reverb's.",
+    "type": "spring",
+    "topHz": 4200,
+    "bassHz": 280,
+    "fullDb": 3,
+    "delaysMs": [
+      31,
+      36,
+      41
+    ],
+    "seconds": 3.4
+  },
+  "speakers": [
+    {
+      "name": "Drive-In Speaker",
+      "from": "Vacancy"
+    },
+    {
+      "name": "Greenbacks",
+      "from": "AC30, Bluesbreaker",
+      "source": "Greenbacks minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.1,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 71.4846,
+          "q": 1.36123,
+          "gain": 3.10588,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 136.2597,
+          "q": 1.16438,
+          "gain": -4.45902,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 126.5576,
+          "q": 0.54213,
+          "gain": -2.25438,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 632.0373,
+          "q": 1.34034,
+          "gain": 3.1482,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6138.9192,
+          "q": 1.28902,
+          "gain": -2.70629,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1394.0934,
+          "q": 2.15068,
+          "gain": -3.74618,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 363.453,
+          "q": 1.10995,
+          "gain": -2.0073,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue",
+      "from": "AC30, AC50",
+      "source": "Alnico Blue minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.84,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 75.9805,
+          "q": 0.93095,
+          "gain": 3.08789,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 127.6287,
+          "q": 1.1228,
+          "gain": -5.99759,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.54862,
+          "gain": 2.8062,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2285.3542,
+          "q": 2.61313,
+          "gain": 2.72664,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 9034.9525,
+          "q": 0.79543,
+          "gain": 2.46205,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 695.5104,
+          "q": 1.17447,
+          "gain": 5.96203,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1384.9531,
+          "q": 2.1531,
+          "gain": -3.12976,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12K",
+      "from": "Twin, Deluxe",
+      "source": "Jensen C12K minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.02,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 11119.2744,
+          "q": 1.13878,
+          "gain": 2.44057,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 128.8155,
+          "q": 1.01871,
+          "gain": -4.04324,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2311.8151,
+          "q": 1.49567,
+          "gain": 3.12937,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 607.2431,
+          "q": 1.16154,
+          "gain": 2.32596,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 79.7653,
+          "q": 1.55929,
+          "gain": 2.27753,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4974.3942,
+          "q": 1.04704,
+          "gain": -9.06761,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 435.3664,
+          "q": 0.86618,
+          "gain": 1.69628,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12N",
+      "from": "Twin",
+      "source": "Jensen C12N minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.26,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 4252.7373,
+          "q": 1.48148,
+          "gain": -2.98039,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 139.0094,
+          "q": 0.82806,
+          "gain": -6.5182,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 11065.22,
+          "q": 0.79935,
+          "gain": -1.29743,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 576.959,
+          "q": 0.49488,
+          "gain": 2.43114,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2208.1038,
+          "q": 2.76472,
+          "gain": 2.12921,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 76.4936,
+          "q": 1.62248,
+          "gain": 2.45495,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7135.5497,
+          "q": 1.70943,
+          "gain": 4.89981,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen N12K",
+      "from": "Twin",
+      "source": "Jensen N12K minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.62,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 11225.241,
+          "q": 1.60523,
+          "gain": 2.23039,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 143.4291,
+          "q": 1.18136,
+          "gain": -3.66323,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 576.3923,
+          "q": 0.98637,
+          "gain": 4.59808,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2210.7896,
+          "q": 1.24739,
+          "gain": 4.81739,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 42.096,
+          "q": 1.52082,
+          "gain": -3.42215,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5182.9675,
+          "q": 0.85359,
+          "gain": -8.94376,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1659.9259,
+          "q": 0.1388,
+          "gain": -5.07874,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion V-Type",
+      "from": "Twin, SV20",
+      "source": "Celestion V-Type minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.87,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 68.5576,
+          "q": 1.17707,
+          "gain": 2.21711,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 280.6728,
+          "q": 0.55731,
+          "gain": -3.89242,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 129.5179,
+          "q": 1.24656,
+          "gain": -5.00628,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 652.276,
+          "q": 1.24787,
+          "gain": 3.95654,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2127.2835,
+          "q": 2.22434,
+          "gain": 1.41105,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4841.8342,
+          "q": 1.0941,
+          "gain": -4.61815,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1373.5433,
+          "q": 1.60705,
+          "gain": -4.72384,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion A-Type",
+      "from": "DeVille, Blues Jr",
+      "source": "Celestion A-Type minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.21,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 683.7958,
+          "q": 0.59016,
+          "gain": 5.82573,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 365.0585,
+          "q": 1.57785,
+          "gain": -2.7707,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 123.4913,
+          "q": 1.30761,
+          "gain": -4.75292,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 60.3385,
+          "q": 0.77138,
+          "gain": 3.03942,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1086.2435,
+          "q": 1.30502,
+          "gain": -6.06191,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 181.3501,
+          "q": 0.91031,
+          "gain": -4.50432,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5469.4056,
+          "q": 1.44876,
+          "gain": -10.87625,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10112.6821,
+          "q": 2.13458,
+          "gain": 1.6533,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Vintage 30",
+      "from": "Trem-O-Verb",
+      "source": "Vintage 30 minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 2.4,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 71.4258,
+          "q": 1.14641,
+          "gain": 3.1699,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 123.1412,
+          "q": 0.89686,
+          "gain": -9.14405,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1336.622,
+          "q": 2.9046,
+          "gain": -1.4606,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 635.1002,
+          "q": 1.61881,
+          "gain": 3.33166,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 51.1715,
+          "q": 0.543,
+          "gain": 0.85237,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5565.7396,
+          "q": 1.46032,
+          "gain": -5.14921,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 51.1714,
+          "q": 0.543,
+          "gain": 0.85236,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12M-70",
+      "from": "TriAxis",
+      "source": "G12M-70 minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.17,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 53.9621,
+          "q": 0.15398,
+          "gain": -1.99772,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 189.2274,
+          "q": 1.00971,
+          "gain": -5.99453,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1291.4811,
+          "q": 1.69983,
+          "gain": -4.18701,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2634.9005,
+          "q": 0.29876,
+          "gain": 2.83663,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 707.3421,
+          "q": 0.10153,
+          "gain": 3.1075,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4464.2562,
+          "q": 1.45751,
+          "gain": -7.57451,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2199.093,
+          "q": 2.90769,
+          "gain": 2.0113,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12T-75",
+      "from": "TriAxis, JCM800/900",
+      "source": "G12T-75 minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 2.33,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 100.5703,
+          "q": 2.68036,
+          "gain": -2.79045,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 147.2657,
+          "q": 1.76769,
+          "gain": -3.35127,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1385.3413,
+          "q": 2.4786,
+          "gain": -4.64141,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 597.5457,
+          "q": 1.74657,
+          "gain": 2.82138,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 239.8165,
+          "q": 1.35251,
+          "gain": -3.26612,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 4,
+          "gain": -1.04604,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2993.2717,
+          "q": 0.31195,
+          "gain": 1.13886,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fender Special Design",
+      "from": "Deluxe 85",
+      "source": "Fender Special Design minus Drive-In Speaker, from published responses, with Eminence's Legend 1258 standing in for Fender's and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 2.76,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 42.0642,
+          "q": 0.22059,
+          "gain": -3.99827,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 299.6524,
+          "q": 1.14742,
+          "gain": -6.20015,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 142.2396,
+          "q": 1.23997,
+          "gain": -7.71396,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2400.3406,
+          "q": 3.27073,
+          "gain": 4.00379,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 158.6027,
+          "q": 0.36065,
+          "gain": 6.771,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4309.9371,
+          "q": 2.80312,
+          "gain": -6.53356,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5551.7461,
+          "q": 3.15632,
+          "gain": -4.41965,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Roland Heavy-Duty",
+      "from": "JC-40",
+      "source": "Roland Heavy-Duty minus Drive-In Speaker, from an estimate from the JC-40's presets and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -2.08,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 10239.6029,
+          "q": 1.71837,
+          "gain": -2.46971,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 106.0587,
+          "q": 1.34138,
+          "gain": -2.82701,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 51.3372,
+          "q": 0.78181,
+          "gain": 3.34052,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2612.2133,
+          "q": 1.12297,
+          "gain": 3.89923,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 782.4879,
+          "q": 0.87197,
+          "gain": 3.96366,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7363.9264,
+          "q": 0.82183,
+          "gain": 6.66572,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1687.6451,
+          "q": 1.66708,
+          "gain": -1.58487,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Ampeg SVT 8x10",
+      "from": "GK 800RB",
+      "source": "Ampeg SVT 8x10 minus Drive-In Speaker, from published responses, with Eminence's Legend B810 standing in for Ampeg's and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 9.93,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 48.7443,
+          "q": 0.12372,
+          "gain": -3.03226,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 48.7443,
+          "q": 0.12372,
+          "gain": -3.03226,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 120.4752,
+          "q": 3.00921,
+          "gain": -1.97501,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 152.7167,
+          "q": 2.12133,
+          "gain": -2.22616,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1212.3301,
+          "q": 0.24199,
+          "gain": -3.36936,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2830.0683,
+          "q": 0.61445,
+          "gain": -4.19961,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2830.0683,
+          "q": 0.61445,
+          "gain": -4.19961,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6382.5634,
+          "q": 1.73441,
+          "gain": -4.97888,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 205.0089,
+          "q": 1.74895,
+          "gain": -2.1188,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.9,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 46.1061,
+          "q": 0.62825,
+          "gain": 6.53685,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 786.1005,
+          "q": 4,
+          "gain": 2.02647,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 401.5666,
+          "q": 1.82486,
+          "gain": 2.47589,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 580.7898,
+          "q": 2.99412,
+          "gain": 3.0245,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 132.6444,
+          "q": 1.44537,
+          "gain": -4.92678,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4627.6777,
+          "q": 3.63095,
+          "gain": -2.37981,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7169.2553,
+          "q": 1.89258,
+          "gain": -2.09505,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus Drive-In Speaker, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 4.66,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 42.7423,
+          "q": 0.89784,
+          "gain": -5.7697,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1086.0253,
+          "q": 0.22266,
+          "gain": -4.41152,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 186.3526,
+          "q": 1.03611,
+          "gain": -2.31568,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1055.4811,
+          "q": 0.21176,
+          "gain": -5.89532,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 628.196,
+          "q": 1.04489,
+          "gain": 4.95273,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7368.9031,
+          "q": 1.49105,
+          "gain": 9.76628,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2022.4171,
+          "q": 1.23921,
+          "gain": 4.70181,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.69689,
+          "gain": -2.18991,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 226.4031,
+          "q": 0.40944,
+          "gain": 2.70836,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100",
+      "source": "Alnico Blue + horns minus Drive-In Speaker, from published responses, with the AC100's horns estimated and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.98,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 72.9158,
+          "q": 0.88847,
+          "gain": 3.19846,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 129.0923,
+          "q": 1.11937,
+          "gain": -5.89835,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1799.2195,
+          "q": 0.70506,
+          "gain": -6.61918,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 731.3539,
+          "q": 1.11131,
+          "gain": 8.15982,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.5552,
+          "gain": 2.47185,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2277.2077,
+          "q": 1.83137,
+          "gain": 7.01502,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7542.6133,
+          "q": 1.4571,
+          "gain": 10.64256,
+          "slope": 12
+        }
+      ]
+    }
+  ],
+  "voices": {
+    "refined": {
+      "source": "Made up (Tools/derive_originals.py)",
+      "outputGainDb": -1.47,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 76,
+          "q": 1.0,
+          "slope": 12
+        },
+        {
+          "type": "highCut",
+          "freq": 6400,
+          "q": 1.0,
+          "slope": 24
+        },
+        {
+          "type": "bell",
+          "freq": 140,
+          "q": 1.13137,
+          "gain": 2.5,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 600,
+          "q": 0.98995,
+          "gain": -5.0,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3600,
+          "q": 1.13137,
+          "gain": 4.5,
+          "slope": 12
+        }
+      ]
+    }
+  }
+}

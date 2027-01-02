@@ -1,0 +1,1167 @@
+{
+  "id": "insertcoin",
+  "name": "Insert Coin",
+  "group": "Originals",
+  "order": 30,
+  "look": "insertcoinPanel",
+  "cones": 1,
+  "tone": {
+    "circuit": "insertcoin",
+    "reference": {
+      "pixel": 5.0,
+      "combo": 5.0,
+      "boss": 5.0
+    },
+    "note": "Each knob is one of the voice's bells."
+  },
+  "startsAt": {
+    "drive": 5.0,
+    "note": "Where these are when the amp is first chosen, 0-10. The real amps all start at 0."
+  },
+  "artifacts": {
+    "sagDb": 0.5,
+    "bloomDb": 0.1,
+    "lowGiveDb": 0.5,
+    "softenDb": 0.8,
+    "note": "dB with the knob at 10. Chosen: a chip doesn't sag."
+  },
+  "drive": {
+    "note": "Driven so hard that little is left but when the wave changes sides, which makes it a square, as the chips played. No power amp. See Tools/derive_drive.py.",
+    "power": null,
+    "chains": [
+      {
+        "steps": [
+          {
+            "type": "volume",
+            "pot": 1000,
+            "source": 0,
+            "taper": 0.1
+          },
+          {
+            "type": "gain",
+            "amount": 0.83333
+          },
+          {
+            "type": "gain",
+            "amount": 50
+          },
+          {
+            "type": "tanh"
+          },
+          {
+            "type": "gain",
+            "amount": 5
+          },
+          {
+            "type": "rails",
+            "gain": 1.0,
+            "top": 1.0,
+            "sharpness": 10
+          },
+          {
+            "type": "tone"
+          }
+        ],
+        "levelDb": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.3,
+            1.3,
+            3.3,
+            5.8
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.6,
+            2.2,
+            4.6,
+            7.4,
+            10.6
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.2,
+            1.2,
+            3.3,
+            6.0,
+            9.1,
+            12.5,
+            16.1
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.3,
+            0.9,
+            1.9,
+            4.5,
+            7.5,
+            10.9,
+            14.4,
+            18.1,
+            21.8
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            0.4,
+            1.2,
+            2.4,
+            3.9,
+            5.5,
+            9.0,
+            12.6,
+            16.3,
+            20.1,
+            23.9,
+            27.7
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.1,
+            1.0,
+            2.6,
+            4.4,
+            6.3,
+            8.3,
+            10.3,
+            14.2,
+            18.2,
+            22.1,
+            26.0,
+            29.8,
+            33.7
+          ],
+          [
+            0.0,
+            0.0,
+            0.1,
+            1.5,
+            4.0,
+            6.5,
+            8.9,
+            11.2,
+            13.5,
+            15.7,
+            19.9,
+            24.0,
+            28.0,
+            31.9,
+            35.8,
+            39.7
+          ]
+        ]
+      }
+    ]
+  },
+  "specials": [
+    {
+      "type": "sub",
+      "knob": "Player 2",
+      "start": 3
+    },
+    {
+      "type": "crush",
+      "knob": "8-Bit",
+      "start": 6
+    }
+  ],
+  "speakers": [
+    {
+      "name": "Arcade Cabinet",
+      "from": "Insert Coin"
+    },
+    {
+      "name": "Greenbacks",
+      "from": "AC30, Bluesbreaker",
+      "source": "Greenbacks minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 0.83,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 70.7959,
+          "q": 1.54979,
+          "gain": 0.92677,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 117.9897,
+          "q": 1.43573,
+          "gain": -1.94337,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 396.5921,
+          "q": 1.77327,
+          "gain": -1.50273,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1417.0051,
+          "q": 1.62763,
+          "gain": -3.77289,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2266.2353,
+          "q": 1.3475,
+          "gain": 3.6272,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3770.9188,
+          "q": 1.45098,
+          "gain": 3.87931,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6805.1087,
+          "q": 1.5062,
+          "gain": -2.91324,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue",
+      "from": "AC30, AC50",
+      "source": "Alnico Blue minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -1.16,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 187.3777,
+          "q": 0.21276,
+          "gain": 4.10415,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 394.3241,
+          "q": 1.37522,
+          "gain": -2.36556,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 120.7987,
+          "q": 1.10524,
+          "gain": -4.18828,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1389.8369,
+          "q": 1.80506,
+          "gain": -4.47842,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4192.1978,
+          "q": 1.48004,
+          "gain": 2.95596,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2362.3002,
+          "q": 1.49375,
+          "gain": 5.50526,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 162.2179,
+          "q": 0.50825,
+          "gain": -0.06773,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12K",
+      "from": "Twin, Deluxe",
+      "source": "Jensen C12K minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.44,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 832.6891,
+          "q": 0.99761,
+          "gain": -2.22752,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 201.0024,
+          "q": 0.50356,
+          "gain": 1.32497,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 201.0024,
+          "q": 0.50356,
+          "gain": 1.32497,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 45.9839,
+          "q": 0.92086,
+          "gain": -2.01016,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2401.8124,
+          "q": 1.1836,
+          "gain": 5.06751,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5686.5832,
+          "q": 1.29219,
+          "gain": -7.46945,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 120.9827,
+          "q": 1.29216,
+          "gain": -2.21229,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C12N",
+      "from": "Twin",
+      "source": "Jensen C12N minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -1.47,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 1046.0309,
+          "q": 2.20216,
+          "gain": 2.47489,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 124.975,
+          "q": 1.67861,
+          "gain": -1.4801,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 9622.4374,
+          "q": 0.9704,
+          "gain": -1.25361,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 863.1539,
+          "q": 0.92341,
+          "gain": -5.80073,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2242.2396,
+          "q": 1.47357,
+          "gain": 4.75349,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7282.0101,
+          "q": 2.03743,
+          "gain": 3.14938,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1158.0948,
+          "q": 0.23567,
+          "gain": 4.18898,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen N12K",
+      "from": "Twin",
+      "source": "Jensen N12K minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -1.34,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 44.4081,
+          "q": 1.39006,
+          "gain": -1.39246,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 252.8201,
+          "q": 0.73135,
+          "gain": 2.22609,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2215.2631,
+          "q": 0.87449,
+          "gain": 2.27986,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 12461.1676,
+          "q": 1.41465,
+          "gain": 1.61726,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2369.6522,
+          "q": 1.20653,
+          "gain": 3.77058,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6216.9137,
+          "q": 1.09428,
+          "gain": -8.51334,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 914.1974,
+          "q": 1.19918,
+          "gain": -1.78897,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion V-Type",
+      "from": "Twin, SV20",
+      "source": "Celestion V-Type minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.22,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 249.4148,
+          "q": 0.80049,
+          "gain": 1.17295,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 381.0395,
+          "q": 1.26807,
+          "gain": -2.06166,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6499.6207,
+          "q": 1.72283,
+          "gain": -3.04966,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1347.69,
+          "q": 1.48344,
+          "gain": -5.68683,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2322.9271,
+          "q": 0.97141,
+          "gain": 5.5468,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 61.4713,
+          "q": 0.80882,
+          "gain": 1.74342,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 119.3464,
+          "q": 1.1576,
+          "gain": -3.49692,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Celestion A-Type",
+      "from": "DeVille, Blues Jr",
+      "source": "Celestion A-Type minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.53,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 49.8427,
+          "q": 0.76,
+          "gain": 2.03798,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 118.4901,
+          "q": 1.12797,
+          "gain": -4.15211,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1009.5168,
+          "q": 1.59303,
+          "gain": -3.80097,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 382.437,
+          "q": 1.50812,
+          "gain": -1.98448,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2855.454,
+          "q": 1.04582,
+          "gain": 4.75105,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 5727.474,
+          "q": 1.70008,
+          "gain": -10.1289,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 313.3559,
+          "q": 0.62513,
+          "gain": 1.27753,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Vintage 30",
+      "from": "Trem-O-Verb",
+      "source": "Vintage 30 minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.41,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 54.3358,
+          "q": 0.79375,
+          "gain": 2.66235,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 111.8272,
+          "q": 1.13833,
+          "gain": -3.86201,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1293.7373,
+          "q": 1.5281,
+          "gain": -2.40016,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 220.9925,
+          "q": 1.93367,
+          "gain": 1.22865,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2960.2885,
+          "q": 0.7535,
+          "gain": 6.49827,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6127.095,
+          "q": 1.49918,
+          "gain": -5.96461,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 620.5255,
+          "q": 1.9275,
+          "gain": 0.62737,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12M-70",
+      "from": "TriAxis",
+      "source": "G12M-70 minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 0.57,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 9038.7513,
+          "q": 2.05309,
+          "gain": 2.11608,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 46.0095,
+          "q": 1.17639,
+          "gain": -1.87163,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3888.3512,
+          "q": 0.54096,
+          "gain": -2.20927,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.75495,
+          "gain": -0.60924,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2906.4925,
+          "q": 1.54116,
+          "gain": 6.46829,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 874.76,
+          "q": 0.14484,
+          "gain": -1.67595,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2083.3511,
+          "q": 2.15607,
+          "gain": 5.51621,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "G12T-75",
+      "from": "TriAxis, JCM800/900",
+      "source": "G12T-75 minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -0.53,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 201.6899,
+          "q": 0.36916,
+          "gain": -6.70358,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6245.3825,
+          "q": 1.37584,
+          "gain": 2.36669,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 443.7036,
+          "q": 0.45522,
+          "gain": 5.31764,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1404.37,
+          "q": 1.43433,
+          "gain": -5.32885,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2713.1608,
+          "q": 1.26333,
+          "gain": 3.80331,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2598.4464,
+          "q": 1.37437,
+          "gain": 4.13377,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 89.6541,
+          "q": 0.31862,
+          "gain": 2.4777,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fender Special Design",
+      "from": "Deluxe 85",
+      "source": "Fender Special Design minus Arcade Cabinet, from published responses, with Eminence's Legend 1258 standing in for Fender's and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 1.88,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 2764.7758,
+          "q": 0.1515,
+          "gain": -2.03203,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 70.937,
+          "q": 2.83389,
+          "gain": 0.78764,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 4936.5183,
+          "q": 1.81842,
+          "gain": -7.03398,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 120.6338,
+          "q": 0.23571,
+          "gain": -1.42963,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2523.176,
+          "q": 1.51887,
+          "gain": 10.1306,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 9114.1492,
+          "q": 1.84594,
+          "gain": 1.06892,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 118.2216,
+          "q": 0.22934,
+          "gain": -1.60901,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Roland Heavy-Duty",
+      "from": "JC-40",
+      "source": "Roland Heavy-Duty minus Arcade Cabinet, from an estimate from the JC-40's presets and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -2.14,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 5762.3849,
+          "q": 0.92018,
+          "gain": 4.41508,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 10383.9894,
+          "q": 1.39455,
+          "gain": -1.99081,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 202.8188,
+          "q": 2.11969,
+          "gain": 2.35346,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1775.391,
+          "q": 0.34967,
+          "gain": 1.46965,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3566.883,
+          "q": 1.42466,
+          "gain": 4.68843,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2532.9249,
+          "q": 1.76637,
+          "gain": 2.81936,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 616.9615,
+          "q": 1.63022,
+          "gain": -1.58283,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Ampeg SVT 8x10",
+      "from": "GK 800RB",
+      "source": "Ampeg SVT 8x10 minus Arcade Cabinet, from published responses, with Eminence's Legend B810 standing in for Ampeg's and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 8.12,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 70.8566,
+          "q": 0.35603,
+          "gain": -2.44859,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 125.2466,
+          "q": 1.25359,
+          "gain": -2.49058,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 905.0212,
+          "q": 0.21526,
+          "gain": -4.51782,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 657.2633,
+          "q": 1.37595,
+          "gain": -5.17356,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 1699.7241,
+          "q": 1.85459,
+          "gain": -3.05332,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 6691.5542,
+          "q": 1.48088,
+          "gain": -8.17814,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 1.16617,
+          "gain": -3.60649,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Fane F70",
+      "from": "Hiwatt",
+      "source": "Fane F70 minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -4.44,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 45.3589,
+          "q": 0.89252,
+          "gain": 4.09749,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.61774,
+          "gain": 0.11482,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 270.6449,
+          "q": 1.09758,
+          "gain": 4.19218,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.80053,
+          "gain": 1.24855,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2704.871,
+          "q": 1.64517,
+          "gain": 7.42602,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 586.4721,
+          "q": 1.48136,
+          "gain": 2.36286,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 0.82289,
+          "gain": 2.00367,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Jensen C8R",
+      "from": "Gretsch 6150",
+      "source": "Jensen C8R minus Arcade Cabinet, from published responses and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": 3.24,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 51.8794,
+          "q": 1.20083,
+          "gain": -5.80615,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 923.2985,
+          "q": 0.78047,
+          "gain": -0.31296,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 420.4607,
+          "q": 1.09328,
+          "gain": -3.29033,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 991.7563,
+          "q": 1.16679,
+          "gain": -4.87897,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2527.6668,
+          "q": 0.94607,
+          "gain": 2.36506,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7308.1373,
+          "q": 2.01763,
+          "gain": 5.42177,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 1.38239,
+          "gain": -2.96115,
+          "slope": 12
+        }
+      ]
+    },
+    {
+      "name": "Alnico Blue + horns",
+      "from": "AC100",
+      "source": "Alnico Blue + horns minus Arcade Cabinet, from published responses, with the AC100's horns estimated and that amp's own made-up EQ (Tools/derive_all_speakers.py)",
+      "outputGainDb": -4.66,
+      "bands": [
+        {
+          "type": "bell",
+          "freq": 69.6721,
+          "q": 1.67855,
+          "gain": 2.0229,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 492.5854,
+          "q": 0.27725,
+          "gain": -4.01441,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 721.5632,
+          "q": 1.34865,
+          "gain": 5.40343,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 40.0,
+          "q": 1.19567,
+          "gain": 4.54445,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 2491.7689,
+          "q": 1.3641,
+          "gain": 8.75616,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 7281.0402,
+          "q": 1.1173,
+          "gain": 11.19691,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 252.9502,
+          "q": 0.77048,
+          "gain": 6.83102,
+          "slope": 12
+        }
+      ]
+    }
+  ],
+  "voices": {
+    "refined": {
+      "source": "Made up (Tools/derive_originals.py)",
+      "outputGainDb": -4.14,
+      "bands": [
+        {
+          "type": "lowCut",
+          "freq": 75,
+          "q": 1.0,
+          "slope": 12
+        },
+        {
+          "type": "highCut",
+          "freq": 9000,
+          "q": 1.0,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 110,
+          "q": 1.27279,
+          "gain": 2.5,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 800,
+          "q": 0.98995,
+          "gain": 3.0,
+          "slope": 12
+        },
+        {
+          "type": "bell",
+          "freq": 3200,
+          "q": 1.13137,
+          "gain": 2.5,
+          "slope": 12
+        }
+      ]
+    }
+  }
+}

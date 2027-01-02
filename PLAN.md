@@ -8,7 +8,7 @@ The plugin is an Audio Unit for Logic Pro that recreates clean amps miked at the
 
 Design principles:
 
-- **No clipping unless Drive is up.** With Drive at 0, where every amp starts, each stage is either a linear filter or a slow, level-dependent gain change. (Until 2026-12-24 nothing in the plugin could distort.)
+- **No clipping unless Drive is up.** With Drive at 0, where every real amp starts (the made-up ones don't), each stage is either a linear filter or a slow, level-dependent gain change. (Until 2026-12-24 nothing in the plugin could distort.)
 - **The voice curve is the ground truth.** With the tone controls at the reference setting, the plugin must match the voice curve exactly.
 - **Controls copy the real amp.** Each amp shows the tone controls its real panel has (for example, Cut on the Vox), plus a shared set of plugin controls.
 - **Shared controls on every amp:** Drive, Artifacts, Master Volume, Low Cut and High Cut. (The Real / Refined switch was removed on 2026-12-16: only the Refined curve is used.)
@@ -56,6 +56,16 @@ Version 1 ships the four owned amps. Each one shows only the tone controls its r
 | Gretsch 6150 (not owned) | Tube, one 6V6, 5Y3 tube rectifier, no feedback | Volume | Between the Deluxe Reverb and the AC30 | Your Deluxe Reverb curve + circuit and speaker differences |
 | Vox AC100 + 4x12 with horns (not owned) | Tube, EL34 x4, no feedback | Treble, Bass | A little stiffer than the AC50 | Two inputs: your Deluxe Reverb curve or your AC30 curve, each + circuit and speaker differences, with the horns estimated |
 | Marshall JCM800 2203 + closed 4x12 (not owned) | Tube, EL34 x4, 100 W, moderate feedback | Treble, Middle, Bass, Presence | About like the JCM900 | Your Deluxe Reverb curve + circuit, speaker and cabinet differences |
+| Skywave Receiver (made up; yours) | A formula, tanh(Drive x) / Drive, and the pedal page's room | Bite, Mud, Warmth | A small tube amp's, as a guess | The Skywave pedal's web page and video |
+| Hadal Lantern (made up) | tanh, with the bass giving way first | Glint, Pressure, Abyss | A lot of bloom | Chosen |
+| Caldera Forge (made up) | tanh twice, the second off centre | Flare, Core, Magma | Stiff | Chosen |
+| Vacancy Motel (made up) | tanh, well off centre | Neon, Dust, Highway | Loose | Chosen |
+| Substation 8 (made up) | tanh twice, then hard clipping | Arc, Load, Ground | Very stiff | Chosen |
+| Roller Rink (made up) | tanh, hardly driven | Glitter, Groove, Bump | Stiff | Chosen |
+| Hen House (made up) | tanh, off centre | Cluck, Yolk, Straw | A loud, clean tube amp's | Chosen |
+| Whispering Parlour (made up) | tanh, off centre, well driven | Candle, Medium, Grave | Slow, with the most bloom | Chosen |
+| Derelict Satellite (made up) | Hard clipping | Beacon, Drift, Gravity | Slow to let go | Chosen |
+| Insert Coin (made up) | Driven to a square wave | Pixel, Combo, Boss | None to speak of | Chosen |
 
 The amps' own effects weren't planned for version 1. The AC30's vibrato and tremolo were added on 2026-12-16, and the JC-40's chorus, the reverbs and the other tremolos on 2026-12-27. Amps you don't own come after version 1 (see the build phases).
 
@@ -93,7 +103,7 @@ Built 2026-12-16: Greenback (the default) or Alnico Blue, chosen by a menu on th
 
 ## Every speaker on every amp
 
-Added 2026-12-20. All 16 speakers (12, then the Ampeg SVT 8x10 on 2026-12-21, the Fane F70 and 8-inch Jensen C8R on 2026-12-23, and the AC100's Alnico Blue + horns on 2026-12-24) are in every amp's menu, each tagged with the amp it belongs to, such as "Vintage 30 (Trem-O-Verb)" (`from` in the JSON files). `Tools/derive_all_speakers.py` adds whichever ones an amp lacks, after those already there, so saved projects keep their choice and existing entries keep their sound.
+Added 2026-12-20. All 16 speakers (12, then the Ampeg SVT 8x10 on 2026-12-21, the Fane F70 and 8-inch Jensen C8R on 2026-12-23, and the AC100's Alnico Blue + horns on 2026-12-24) are in every amp's menu (a made-up amp's own speaker is made up too, so it's only on that amp), each tagged with the amp it belongs to, such as "Vintage 30 (Trem-O-Verb)" (`from` in the JSON files). `Tools/derive_all_speakers.py` adds whichever ones an amp lacks, after those already there, so saved projects keep their choice and existing entries keep their sound.
 
 - **How:** the same as before: the published difference from the speaker the amp was recorded or built with, and the output stage's effect where it's modelled, levelled to the same loudness.
 - **Fender Special Design (Deluxe 85):** the user's photo shows a blue Fender label with no maker's code. Eminence's Legend 1258 still stands in for it. Through the SM57 preset, the amp's recording is within 2.0 dB rms of that curve from 100 Hz to 3.5 kHz. A code on the frame starting with 67 would confirm Eminence.
@@ -313,6 +323,69 @@ Built 2026-12-24 without any recording of one (`Tools/derive_jcm800.py`). Needs 
 - **Assumed:** every knob at noon, the transformer's load and the Artifacts amounts.
 - **Left out:** the Low input, which skips the first tube, and the 50 W 2204, which has the same preamp.
 
+## Skywave Receiver
+
+Built 2026-12-31 (`Tools/derive_skywave.py`). The small amp, speaker and room that your Skywave pedal plays through on its web page and in its video. It's not a model of a real amp: it was a few lines of code, so this is a copy of them and not an estimate.
+
+- **Starts as in the video:** Drive 1.5, Reverb 1.5 on Stereo, and the tone knobs at noon. No real amp starts with anything but clean and dry. `startsAt` in its JSON file holds this. `defaultSettings()` leaves it out, because AmpTool's checks start from the clean amp.
+- **Drive** is the number in the video's formula: tanh(1.5 x) / 1.5 at 1.5, up to 10. It comes before the EQ, as in the video, so the tone knobs shape the distortion and don't feed it. There's no power amp stage (`"power": null`). As on the other amps the loudness is kept even, which the video doesn't do.
+- **Tone knobs:** each is one of the video's three EQ bands. Bite is 2.3 kHz (+4.5 dB at noon), Mud 430 Hz (-3 dB) and Warmth 125 Hz (+2.5 dB). Each goes 9 dB either way. In Logic they're Knobs 1 to 3, where Treble, Mid and Bass are.
+- **Cuts:** 82 Hz, and 4.86 kHz at 30 dB/oct. The browser's own two high cuts are squeezed together near the top, so they were fitted: within 0.1 dB up to 9 kHz. Two of the bells belong to that roll-off and go away as High Cut opens.
+- **Room:** the page's noise, number for number, run by convolution in `Source/Reverb.cpp`. It starts after 16 ms and dies away in 1.6 s. It adds no delay, and is the same at every sample rate. In mono it's the left side's.
+- **How close it is:** the pedal's 72 s from the video, in stereo through a fresh plugin at 44.1 kHz, against the page's own amp: every third-octave band from 50 Hz to 8 kHz is within 0.11 dB, and what's left when one is taken from the other is 37 dB down. It's 2.1 to 2.5 dB quieter than the page's, moving by 0.4 dB as Drive follows the playing. The same holds at 48 and 96 kHz (32 and 36 dB down).
+- **Speakers:** its own, and the other 16. Its own is made up, so no other amp has it. Its cuts stay put when the speaker changes.
+- **No closed 4x12,** since there's no real speaker behind it.
+- **Look:** the pedal's colours, with its northern lights in place of a grille cloth. The tuning dial is only for show.
+- **Judgements:** the name, the 9 dB range of the knobs, and the Artifacts amounts (off at the start, as on every amp).
+- `PluginTest play skywave IN.wav OUT.wav` plays a file through it as it starts.
+
+## Hadal Lantern, Caldera Forge and Vacancy Motel
+
+Built 2027-01-01 (`Tools/derive_originals.py`), because you liked the Skywave Receiver and asked for more that aren't real amps. Nothing in them is measured or copied: every number is a choice, and none has been tuned by ear yet. Each was given a sound that no other amp here has.
+
+| | Hadal Lantern | Caldera Forge | Vacancy Motel |
+|---|---|---|---|
+| Sound | Dark and clean, in a slow chorus and a long hall | Heavy, tight and dry | On the edge of breaking up, scooped and bright |
+| Starts at | Drive 0.5, Reverb 3.5 on Stereo, Fixed chorus | Drive 6 | Drive 2.5, Reverb 3.5, Flicker 4 |
+| Drive | The bass is pushed up 6 dB on the way in, so low notes give way first | Two stages. The bass is kept out of the first. At 6 a 220 Hz note has 27% distortion, where the JCM800 has 17% | One stage that clips one side of the wave first: mostly even harmonics |
+| Tone knobs (each 9 dB either way) | 2.6 kHz, 520 Hz, 110 Hz | 3 kHz, 750 Hz, 105 Hz | 3.6 kHz, 600 Hz, 140 Hz. They come before the Drive, so they choose what breaks up |
+| Cuts | 58 Hz, 5.2 kHz | 92 Hz, 5 kHz | 76 Hz, 6.4 kHz |
+| Effects | Chorus, 3.9 to 7.3 ms at 0.6 Hz. Hall, 5 s | None | Three long springs. Flicker: a tremolo that comes on at once and fades slowly, like a failing neon tube |
+| Its own speaker | Pressure Hull | Anvil Speaker | Drive-In Speaker |
+| Picture | An anglerfish, whose lure is the pilot light | A volcano, whose crater is | A desert motel, with a star on its sign that is |
+
+- **Speakers:** each has its own and the other 16, and no closed 4x12, like the Skywave Receiver.
+- **Hadal in mono:** with one output the chorus is mixed into it, as on the JC-40. It's widest loaded as Mono to Stereo.
+- **The looks** are in `Source/Scenes.cpp`. A made-up amp is one `Scene` there: its colours, and functions that draw its picture, knobs, pilot light and the strip across the panel. To add another, add a `Scene`, a set of bells in `Source/ToneStack.cpp` and an entry in the two scripts.
+
+## Genre amps and weird ones
+
+Built 2027-01-02 (`Tools/derive_originals.py`), because you asked for a more varied batch: some for particular genres and some really weird. Like the last three, nothing is measured or copied, every number is a choice, and none has been tuned by ear.
+
+| | For | Sound | Its own effects |
+|---|---|---|---|
+| Substation 8 | Modern metal, low tunings | Three stages of distortion with the bass cut hard ahead of them, scooped. Starts at Drive 7 | Gate 5 |
+| Roller Rink | Funk, disco | Clean and bright | Quack 2.5 (auto-wah), Squeeze 5 (compressor) |
+| Hen House | Country | Twang, just breaking up | Slapback 3.5 (one short echo), Squeeze 4 |
+| Whispering Parlour | Nothing in particular | It talks | Whisper 2, Voices 6.5, a dark hall at 4 |
+| Derelict Satellite | Nothing in particular | Clanging, over a bad connection | Orbit 4 (ring modulator), Signal Loss 3, a hall at 3 |
+| Insert Coin | Nothing in particular | An early games console | Player 2 at 3 (a square wave an octave down), 8-Bit 6 |
+
+- **The effects** are in `Source/Special.cpp`, one knob each, at most two to an amp. They come after the amp and before its reverb. They judge the playing by what goes into the amp, because a distorted signal hardly changes in level. At 0 none of it runs and the audio is bit for bit the amp without them. Sensitivity shifts what they react to.
+  - Gate: takes 80 dB off the hiss between notes at Drive 7, and 0.1 dB off the front of a note.
+  - Squeeze: a soft and a hard note 18 dB apart come out 6 dB apart at 10.
+  - Quack: a hard note opens it 1.3 octaves further than a soft one.
+  - Orbit: the tone it multiplies by drifts between about 70 and 800 Hz, and is a quarter turn apart on the two sides.
+  - Signal Loss: gaps and stuck moments, about twice a second at 10. They come in the same order each time playback starts.
+  - 8-Bit: the steps are in proportion to how loud the note is, so that it's as rough at the end of a note as at the start.
+  - Player 2: follows one note at a time. Chords confuse it, as they would the real thing.
+  - Voices: the resonances of oo, oh, ah, eh and ee (Peterson and Barney, 1952). Harder playing opens the mouth, and it mumbles to itself as well.
+- **Slapback** is a fourth kind of reverb, `echo`, with its own name on the knob: 118 ms, gone in half a second.
+- **In Logic** they're Effect 1 and Effect 2, two new parameters after the others, so existing automation is untouched.
+- **In the amp menu** every made-up amp is under one heading, Originals, after the real ones. `group` in the JSON files sets that.
+- **The looks** are in `Source/GenreScenes.cpp` and `Source/WeirdScenes.cpp`.
+- `AmpTool special` runs the checks.
+
 ## Closed 4x12 cabinet
 
 Built 2026-12-23 (`Tools/derive_cabinet.py`). A Cabinet menu beside the speakers, Open back or Closed 4x12, on the 12-inch guitar amps (not the JC-40, the GK or the Gretsch). It's hidden while the EQ shows. Every amp but the Demeter, the AC100 and the JCM800 starts with Open back, which changes nothing.
@@ -324,7 +397,7 @@ Built 2026-12-23 (`Tools/derive_cabinet.py`). A Cabinet menu beside the speakers
 
 ## Reverb
 
-Built 2026-12-27 (`Source/Reverb.cpp`). Not tuned by ear, and no amp's reverb has been measured. Every one starts at 0, where the audio is untouched.
+Built 2026-12-27 (`Source/Reverb.cpp`). Not tuned by ear, and no amp's reverb has been measured. Every one starts at 0, where the audio is untouched, except the made-up amps' (see their sections).
 
 - **Which amps:** those whose real one has it. Eight have a spring tank. Which tank is from a parts seller's list (evatco.com.au):
 
@@ -338,8 +411,9 @@ Built 2026-12-27 (`Source/Reverb.cpp`). Not tuned by ear, and no amp's reverb ha
 - **Mono or Stereo:** the menu under the knob. Mono is one tank in the middle, as in the real amps. Stereo gives each side its own tank of the same make, slightly different, so the reverb spreads while the guitar stays in the middle. It needs the plugin loaded as Mono to Stereo or as stereo; with one output it's dimmed.
 - **The JC-40's** is digital and stereo on the real amp, so it starts on Stereo. Nothing is published about it: here it's a plain hall of about 2 seconds, and a guess.
 - **Loudness:** at 10 it's a little louder than the guitar, and at 3 about 8 dB quieter. That's a judgement.
+- **The Skywave Receiver's** is the room from the pedal's web page, a third kind: see its section.
 - **With Drive up** the reverb stays clear. On a real amp it goes through the power tubes and distorts with the rest. Here it comes after the whole amp, which is what lets it be stereo cheaply.
-- **CPU:** the springs take about 0.6% of one core in mono and 1.2% in stereo, the hall 0.3%, and nothing at 0.
+- **CPU:** the springs take about 0.6% of one core in mono and 1.2% in stereo, the hall 0.3%, the Skywave Receiver's room 0.5% and 0.9%, and nothing at 0.
 - **Bounces:** with Reverb up the plugin tells the host how long the tail is, so it isn't cut off.
 - **To use your own Deluxe Reverb's:** record the same sound through it twice without moving the mic, Reverb at 0 and then up. The difference is its reverb.
 - `AmpTool reverb` runs the checks. `Tools/derive_effects.py` holds the figures.
@@ -381,7 +455,7 @@ The cost of a nominal reference is only that a knob's range may be slightly off 
 
 ## Drive
 
-Built 2026-12-24: a Drive knob on every amp that distorts the way that amp does turned up. It isn't tuned by ear yet. At 0, the default, none of it runs, and renders of all 20 amps are byte for byte what they were before it was added.
+Built 2026-12-24: a Drive knob on every amp that distorts the way that amp does turned up. It isn't tuned by ear yet. At 0, the default on every real amp, none of it runs, and renders of all 20 amps are byte for byte what they were before it was added.
 
 - **What the knob is:** the amp's own Volume (or Gain) from 0 to 10. Where there's a Master as well, it goes up with it. Loudness is held about steady, so it changes the sound and not the level (see Loudness).
 - **How amps differ:** each is the list of stages in its drawing (`Tools/derive_drive.py`, stored as `drive` in the JSON files). What sets them apart is which stage runs out first, how much bass or treble reaches it, whether feedback hides it until the last moment, and how far the power supply sags.
